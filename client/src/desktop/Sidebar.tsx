@@ -21,7 +21,14 @@ export default function Sidebar() {
 
   return (
     <aside className="w-52 shrink-0 border-r border-[#DDEBE8] bg-white p-4">
-      <h1 className="mt-2 mb-8 px-6 text-3xl font-bold">翻訳丸</h1>
+      <div className="flex items-center justify-center gap-2 mt-2 mb-8">
+        <img
+          alt="Peramo Logo"
+          className="h-12 w-12 rounded-full ml-1"
+          src={`/icon512_maskable.png`}
+        />
+        <h1 className="text-3xl font-bold">Peramo</h1>
+      </div>
 
       <nav>
         <Tabs

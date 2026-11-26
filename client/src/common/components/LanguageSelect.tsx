@@ -33,7 +33,7 @@ function LanguageSelect({ value, onChange }: LanguageSelectProps) {
             <ListBox.Item id={item.code} textValue={item.name}>
               <span className="flex items-center gap-2">
                 <img
-                  alt=""
+                  alt="country flag"
                   aria-hidden="true"
                   className="h-4 w-6 shrink-0 rounded-sm object-cover"
                   src={`/flags/${LANGUAGES.find(({ code }) => item.code.startsWith(`${code}-`))?.flag}.png`}
