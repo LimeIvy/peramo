@@ -1,16 +1,9 @@
 import { useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import AppButton from "@/common/components/ui/button";
+import { getZonosStatus } from "@/common/tts/zonosServer";
 
-type ZonosStatus =
-  | { status: "stopped" }
-  | { status: "starting" }
-  | { status: "ready"; baseUrl: string; generation: number }
-  | { status: "failed"; message: string };
-
-function getZonosStatus() {
-  return invoke<ZonosStatus>("get_zonos_server_status");
-}
+type ZonosStatus = Awaited<ReturnType<typeof getZonosStatus>>;
 
 async function startZonosAndWait(): Promise<ZonosStatus> {
   await invoke<void>("start_zonos_server");

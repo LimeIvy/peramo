@@ -8,7 +8,7 @@ export default function Settings() {
       setting
       <ModelManager />
       <ZonosServerCheck />
-      <ZonosSpeechCheck />
+      {import.meta.env.DEV && <ZonosSpeechCheck />}
     </div>
   );
 }

@@ -1,5 +1,16 @@
 import { afterEach, expect, it, vi } from "vitest";
-import { generateSpeech } from "./ttsApi";
+import { generateSpeech, getSpeechCacheKey, requestSpeech } from "./ttsApi";
+
+const zonosRequest = {
+  provider: "zonos3",
+  text: "hello",
+  language: "en-US",
+  speaker: {
+    baseUrl: "http://127.0.0.1:1919",
+    sessionId: "zonos-session",
+    speakerId: "zonos-speaker",
+  },
+} as const;
 
 afterEach(() => vi.unstubAllGlobals());
 
@@ -28,4 +39,42 @@ it("rejects empty text without sending a request", async () => {
 it("reports a backend timeout", async () => {
   vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response(null, { status: 504 })));
   await expect(generateSpeech("hello")).rejects.toThrow("タイムアウト");
+});
+
+it("uses the CosyVoice endpoint for the cloud provider", async () => {
+  const fetchMock = vi.fn().mockResolvedValue(new Response(new Blob(["RIFF"])));
+  vi.stubGlobal("fetch", fetchMock);
+
+  await requestSpeech({ provider: "cosyvoice", text: " hello ", language: "en-US" });
+
+  expect(fetchMock).toHaveBeenCalledWith(expect.stringMatching(/\/api\/v1\/tts$/), expect.objectContaining({
+    body: JSON.stringify({ text: "hello" }),
+  }));
+});
+
+it("generates WAV from ZONOS3 with the translated language and registered speaker", async () => {
+  const wav = new Blob([new Uint8Array(50)], { type: "audio/wav" });
+  const fetchMock = vi.fn().mockResolvedValue(new Response(wav));
+  vi.stubGlobal("fetch", fetchMock);
+  const { signal } = new AbortController();
+
+  await expect(requestSpeech(zonosRequest, signal)).resolves.toMatchObject({ size: 50, type: "audio/wav" });
+  expect(fetchMock).toHaveBeenCalledWith("http://127.0.0.1:1919/v2/generate", {
+    method: "POST",
+    headers: { "Content-Type": "application/json", "X-TTS-Session-ID": "zonos-session" },
+    body: JSON.stringify({
+      text: "hello", language: "en_us", speaker_mode: "embedding",
+      speaker_embedding_id: "zonos-speaker", speaker_cfg_scale: 1.5, stream: false, format: "wav",
+    }),
+    signal,
+  });
+});
+
+it("separates cached audio by engine, language, speaker and session", () => {
+  const key = getSpeechCacheKey(zonosRequest);
+  expect(getSpeechCacheKey({ ...zonosRequest, text: " hello " })).toBe(key);
+  expect(getSpeechCacheKey({ provider: "cosyvoice", text: "hello", language: "en-US" })).not.toBe(key);
+  expect(getSpeechCacheKey({ ...zonosRequest, language: "ja-JP" })).not.toBe(key);
+  expect(getSpeechCacheKey({ ...zonosRequest, speaker: { ...zonosRequest.speaker, speakerId: "other" } })).not.toBe(key);
+  expect(getSpeechCacheKey({ ...zonosRequest, speaker: { ...zonosRequest.speaker, sessionId: "restarted" } })).not.toBe(key);
 });

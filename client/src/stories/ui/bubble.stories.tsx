@@ -1,5 +1,6 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { TranslationBubble } from "@/common/components/ui/bubble";
+import type { TranslationSegment } from "@/common/translation/translationStore";
 
 const meta = {
   title: "Common/TranslationBubble",
@@ -10,10 +11,12 @@ const meta = {
 export default meta;
 type Story = StoryObj<typeof meta>;
 
-const segment = {
+const segment: TranslationSegment = {
+  id: 1,
   text: "これで行けるかな",
   translation: "Can we go with this?",
-  speaker: "self" as const,
+  targetLanguage: "en-US",
+  speaker: "self",
   createdAt: Date.now(),
 };
 
@@ -31,6 +34,13 @@ export const Other: Story = {
 export const Interim: Story = {
   args: {
     interimText: "音声を認識しています…",
+    languageCode: "ja-JP",
+  },
+};
+
+export const Failed: Story = {
+  args: {
+    segment: { ...segment, translation: "", targetLanguage: undefined, translationFailed: true },
     languageCode: "ja-JP",
   },
 };

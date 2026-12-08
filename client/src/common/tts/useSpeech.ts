@@ -1,12 +1,14 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { generateSpeech } from "./ttsApi";
+import type { SpeechLanguageCode } from "@/common/data/speechLanguages";
+import { getSpeechCacheKey, requestSpeech, type SpeechRequest } from "./ttsApi";
+import { useTtsStore } from "./ttsStore";
+import { getDevZonosSpeaker } from "./zonosServer";
 
 const speechCache = new Map<string, Blob>();
-const speechRequests = new Map<string, Promise<Blob>>();
 
 type SpeechStatus = "idle" | "loading" | "playing";
 
-export function useSpeech() {
+export function useSpeech(language?: SpeechLanguageCode) {
   const [status, setStatus] = useState<SpeechStatus>("idle");
   const [error, setError] = useState<string | null>(null);
   const requestIdRef = useRef(0);
@@ -39,8 +41,7 @@ export function useSpeech() {
   }, [cleanup]);
 
   const play = useCallback(async (text: string) => {
-    const cacheKey = text.trim();
-    if (!cacheKey) return;
+    if (!text.trim()) return;
 
     const requestId = ++requestIdRef.current;
     cleanup();
@@ -50,23 +51,23 @@ export function useSpeech() {
     controllerRef.current = controller;
 
     try {
+      const { signal } = controller;
+      const provider = useTtsStore.getState().provider;
+      let request: SpeechRequest;
+      if (provider === "zonos3") {
+        if (!language) throw new Error("翻訳先の言語を取得できませんでした。");
+        const speaker = await getDevZonosSpeaker(signal);
+        request = { provider, text, language, speaker };
+      } else {
+        request = { provider, text, language };
+      }
+
+      const cacheKey = getSpeechCacheKey(request);
       let blob = speechCache.get(cacheKey);
       if (!blob) {
-        let request = speechRequests.get(cacheKey);
-        if (!request) {
-          request = generateSpeech(cacheKey, controller.signal)
-            .then((result) => {
-              speechCache.set(cacheKey, result);
-              speechRequests.delete(cacheKey);
-              return result;
-            })
-            .catch((cause) => {
-              speechRequests.delete(cacheKey);
-              throw cause;
-            });
-          speechRequests.set(cacheKey, request);
-        }
-        blob = await request;
+        blob = await requestSpeech(request, signal);
+        signal.throwIfAborted();
+        speechCache.set(cacheKey, blob);
       }
 
       if (requestId !== requestIdRef.current) return;
@@ -103,7 +104,14 @@ export function useSpeech() {
           : cause instanceof Error ? cause.message : "音声の取得または再生に失敗しました。",
       );
     }
-  }, [cleanup]);
+  }, [cleanup, language]);
+
+  useEffect(() => useTtsStore.subscribe((state, previous) => {
+    if (state.provider !== previous.provider) {
+      stop();
+      setError(null);
+    }
+  }), [stop]);
 
   useEffect(() => () => {
     requestIdRef.current += 1;

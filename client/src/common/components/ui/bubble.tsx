@@ -11,7 +11,7 @@ type TranslationBubbleProps = {
 };
 
 export function TranslationBubble({ segment, interimText, languageCode = "ja" }: TranslationBubbleProps) {
-  const { play, stop, status, error } = useSpeech();
+  const { play, stop, status, error } = useSpeech(segment?.targetLanguage);
   const text = segment?.text ?? interimText;
   const isSelf = (segment?.speaker ?? "self") === "self";
   const translation = segment?.translation?.trim() ?? "";
@@ -48,7 +48,9 @@ export function TranslationBubble({ segment, interimText, languageCode = "ja" }:
         <p className="text-sm leading-relaxed text-slate-500">{text}</p>
         {segment && (
           <div className="mt-1 flex flex-col items-start gap-2">
-            <p className="text-lg font-bold leading-snug text-slate-900">{segment.translation || "翻訳中…"}</p>
+            <p className="text-lg font-bold leading-snug text-slate-900">
+              {segment.translationFailed ? "翻訳に失敗しました" : segment.translation || "翻訳中…"}
+            </p>
             {isSelf && (
               <SpeechButton
                 text={translation}

@@ -1,23 +1,13 @@
 import { useEffect, useRef, useState } from "react";
-import { invoke } from "@tauri-apps/api/core";
 import AppButton from "@/common/components/ui/button";
 import type { SpeechLanguageCode } from "@/common/data/speechLanguages";
-import {
-  generateZonosSpeech,
-  registerZonosEmbedding,
-  type ZonosSpeaker,
-} from "@/common/tts/zonosApi";
-
-type ZonosStatus =
-  | { status: "stopped" | "starting" }
-  | { status: "ready"; baseUrl: string; generation: number }
-  | { status: "failed"; message: string };
+import { requestSpeech } from "@/common/tts/ttsApi";
+import { useTtsStore } from "@/common/tts/ttsStore";
+import { getDevZonosSpeaker } from "@/common/tts/zonosServer";
 
 export default function ZonosSpeechCheck() {
-  const speakerRef = useRef<{
-    generation: number;
-    speaker: ZonosSpeaker;
-  } | null>(null);
+  const provider = useTtsStore((state) => state.provider);
+  const setProvider = useTtsStore((state) => state.setProvider);
   const requestRef = useRef<AbortController | null>(null);
   const urlRef = useRef<string | null>(null);
   const [audioUrl, setAudioUrl] = useState<string | null>(null);
@@ -41,40 +31,8 @@ export default function ZonosSpeechCheck() {
     setError(null);
 
     try {
-      const embeddingBase64 = import.meta.env.VITE_DEV_ZONOS_EMBEDDING as
-        | string
-        | undefined;
-      if (!import.meta.env.DEV || !embeddingBase64) {
-        throw new Error(
-          "開発用の検証データを設定してTauriを起動してください。",
-        );
-      }
-
-      const result = await invoke<ZonosStatus>("get_zonos_server_status");
-      if (result.status === "failed") throw new Error(result.message);
-      if (result.status !== "ready") {
-        throw new Error(
-          "先にZONOS3の起動ボタンを押し、readyを確認してください。",
-        );
-      }
-
-      let registration = speakerRef.current;
-      if (registration?.generation !== result.generation) {
-        const speaker = await registerZonosEmbedding(
-          result.baseUrl,
-          embeddingBase64,
-          controller.signal,
-        );
-        registration = { generation: result.generation, speaker };
-        speakerRef.current = registration;
-      }
-
-      const audio = await generateZonosSpeech(
-        registration.speaker,
-        text,
-        language,
-        controller.signal,
-      );
+      const speaker = await getDevZonosSpeaker(controller.signal);
+      const audio = await requestSpeech({ provider: "zonos3", speaker, text, language }, controller.signal);
       if (controller.signal.aborted) return;
 
       if (urlRef.current) URL.revokeObjectURL(urlRef.current);
@@ -112,6 +70,13 @@ export default function ZonosSpeechCheck() {
           英語の音声を生成
         </AppButton>
       </div>
+      <p aria-live="polite">会話の読み上げ: {provider === "zonos3" ? "ZONOS3-Mini" : "CosyVoice 3"}</p>
+      <AppButton
+        variant="secondary"
+        onPress={() => setProvider(provider === "zonos3" ? "cosyvoice" : "zonos3")}
+      >
+        {provider === "zonos3" ? "会話の読み上げをCosyVoice 3に切り替える" : "会話の読み上げをZONOS3に切り替える"}
+      </AppButton>
       <div aria-live="polite">
         {isPending && <p>生成中…</p>}
         {error && <p>{error}</p>}
