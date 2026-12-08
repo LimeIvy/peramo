@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import MicButton from "../../common/components/ui/mic-button";
-import type { SpeechLanguageCode } from "@/common/data/speechLanguages";
+import { getSpeechLanguage, type SpeechLanguageCode } from "@/common/data/speechLanguages";
 import { useTranslationStore } from "@/common/translation/translationStore";
 
 type RecordingResult = {
@@ -39,7 +39,7 @@ export default function Mic({
     const recording =
       await invoke<RecordingResult>(
         "stop_recording",
-        { language },
+        { language: getSpeechLanguage(language).whisper },
       );
 
     if (recording.transcript.trim()) {

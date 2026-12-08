@@ -393,11 +393,11 @@ fn normalize_language_code(locale: &str) -> Result<String, String> {
         .unwrap_or_default()
         .to_ascii_lowercase();
 
-    match language.as_str() {
-        "zh" | "en" | "ja" | "ko" | "de" | "es" | "fr" | "it"
-        | "ru" => Ok(language),
-        _ => Err(format!("未対応の音声認識言語です: {locale}")),
+    if language.contains('\0') || whisper_rs::get_lang_id(&language).is_none() {
+        return Err(format!("未対応の音声認識言語です: {locale}"));
     }
+
+    Ok(language)
 }
 
 fn transcribe(audio: &[f32], locale: &str) -> Result<String,
@@ -507,5 +507,8 @@ mod tests {
         assert_eq!(normalize_language_code("ja-JP").unwrap(), "ja");
         assert_eq!(normalize_language_code("en-US").unwrap(), "en");
         assert_eq!(normalize_language_code("zh-CN").unwrap(), "zh");
+        assert_eq!(normalize_language_code("fr").unwrap(), "fr");
+        assert!(normalize_language_code("zz").is_err());
+        assert!(normalize_language_code("ja\0").is_err());
     }
 }

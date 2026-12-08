@@ -1,9 +1,9 @@
-import type { LanguageCode } from "@/common/constants/languages";
+import { getSpeechLanguage, type SpeechLanguageCode } from "@/common/data/speechLanguages";
 
 export type TranslateInput = {
   text: string;
-  sourceLanguage: LanguageCode;
-  targetLanguage: LanguageCode;
+  sourceLanguage: SpeechLanguageCode;
+  targetLanguage: SpeechLanguageCode;
 };
 
 type TranslationResponse = {
@@ -15,6 +15,7 @@ type TranslationResponse = {
 const apiUrl = "http://127.0.0.1:8080";
 
 export async function translateText({ text, targetLanguage }: TranslateInput) {
+  const plamoLanguage = getSpeechLanguage(targetLanguage).plamo;
   const response = await fetch(`${apiUrl}/v1/chat/completions`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
@@ -24,7 +25,7 @@ export async function translateText({ text, targetLanguage }: TranslateInput) {
         content: [
           "<|plamo:tag|>dataset<|plamo:msg|>translation",
           `<|plamo:tag|>input<|plamo:msg|>${text}`,
-          `<|plamo:tag|>output<|plamo:key|>lang<|plamo:val|>${targetLanguage}`,
+          `<|plamo:tag|>output<|plamo:key|>lang<|plamo:val|>${plamoLanguage}`,
           "<|plamo:key|>form<|plamo:val|>plain<|plamo:msg|>",
         ].join(""),
       }],

@@ -1,18 +1,6 @@
-import type { SpeechLanguageCode } from "@/common/data/speechLanguages";
+import { getSpeechLanguage, type SpeechLanguageCode } from "@/common/data/speechLanguages";
 
 const SPEAKER_CFG_SCALE = 1.5;
-
-const zonosLanguageCodes: Record<SpeechLanguageCode, string> = {
-  "ja-JP": "ja",
-  "en-US": "en_us",
-  "ko-KR": "ko",
-  "zh-CN": "cmn",
-  "de-DE": "de",
-  "es-ES": "es",
-  "fr-FR": "fr_fr",
-  "it-IT": "it",
-  "ru-RU": "ru",
-};
 
 export type ZonosSpeaker = {
   baseUrl: string;
@@ -87,7 +75,7 @@ export async function generateZonosSpeech(
     speaker.sessionId,
     {
       text: trimmedText,
-      language: zonosLanguageCodes[language],
+      language: getSpeechLanguage(language).zonos,
       speaker_mode: "embedding",
       speaker_embedding_id: speaker.speakerId,
       speaker_cfg_scale: SPEAKER_CFG_SCALE,

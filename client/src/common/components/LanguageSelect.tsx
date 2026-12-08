@@ -1,13 +1,10 @@
 import { ListBox, Select } from "@heroui/react";
-import { speechLanguages, type SpeechLanguageCode } from "@/common/data/speechLanguages";
-import { LANGUAGES } from "@/common/constants/languages";
+import { speechLanguages, type SpeechLanguage, type SpeechLanguageCode } from "@/common/data/speechLanguages";
 
 type LanguageSelectProps = {
   value: SpeechLanguageCode;
   onChange: (language: SpeechLanguageCode) => void;
 };
-
-type SpeechLanguage = (typeof speechLanguages)[number];
 
 function LanguageSelect({ value, onChange }: LanguageSelectProps) {
 
@@ -17,9 +14,8 @@ function LanguageSelect({ value, onChange }: LanguageSelectProps) {
       placeholder="言語を選択"
       selectedKey={value}
       onSelectionChange={(key) => {
-        if (key !== null) {
-          onChange(String(key) as SpeechLanguageCode);
-        }
+        const language = speechLanguages.find((item) => item.code === key);
+        if (language) onChange(language.code);
       }}
     >
       <Select.Trigger className="w-45">
@@ -33,10 +29,9 @@ function LanguageSelect({ value, onChange }: LanguageSelectProps) {
             <ListBox.Item id={item.code} textValue={item.name}>
               <span className="flex items-center gap-2">
                 <img
-                  alt="country flag"
-                  aria-hidden="true"
+                  alt=""
                   className="h-4 w-6 shrink-0 rounded-sm object-cover"
-                  src={`/flags/${LANGUAGES.find(({ code }) => item.code.startsWith(`${code}-`))?.flag}.png`}
+                  src={item.flag}
                 />
                 <span>{item.name}</span>
               </span>

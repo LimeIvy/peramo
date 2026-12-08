@@ -1,10 +1,14 @@
 import { useEffect, useRef } from "react";
 import { TranslationBubble } from "@/common/components/ui/bubble";
-import type { LanguageCode } from "@/common/constants/languages";
+import type { SpeechLanguageCode } from "@/common/data/speechLanguages";
 import { useTranslationStore } from "./translationStore";
 import { useTranslation } from "./useTranslation";
 
-type Props = { sourceLanguage: string; targetLanguage: string; interimText: string };
+type Props = {
+  sourceLanguage: SpeechLanguageCode;
+  targetLanguage: SpeechLanguageCode;
+  interimText: string;
+};
 
 export function Translation({ sourceLanguage, targetLanguage, interimText }: Props) {
   const segments = useTranslationStore((state) => state.segments);
@@ -35,8 +39,8 @@ export function Translation({ sourceLanguage, targetLanguage, interimText }: Pro
       try {
         const result = await mutateAsync({
           text: segment.text,
-          sourceLanguage: sourceLanguage.split("-")[0] as LanguageCode,
-          targetLanguage: targetLanguage.split("-")[0] as LanguageCode,
+          sourceLanguage,
+          targetLanguage,
         });
         setTranslation(index, result);
       } finally {
