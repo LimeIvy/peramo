@@ -1,14 +1,19 @@
 
 mod model_manager;
 mod recorder;
+mod zonos_server;
+#[cfg(windows)]
+mod windows_job;
 
 use std::sync::Mutex;
 
 use tauri::{Manager, State};
-use tauri_plugin_shell::{
-    process::CommandChild,
-    ShellExt,
-};
+use tauri_plugin_shell::ShellExt;
+
+#[cfg(windows)]
+use windows_job::JobChild as CommandChild;
+#[cfg(not(windows))]
+use tauri_plugin_shell::process::CommandChild;
 
 struct ServerState {
     child: Mutex<Option<CommandChild>>,
@@ -24,6 +29,13 @@ fn start_server(
         .child
         .lock()
         .map_err(|e| e.to_string())?;
+
+    #[cfg(windows)]
+    if let Some(child) = server.as_ref() {
+        if child.try_wait().map_err(|error| error.to_string())?.is_some() {
+            *server = None;
+        }
+    }
 
     if server.is_some() {
         return Err(
@@ -83,17 +95,27 @@ fn start_server(
             "2048",
         ]);
 
-    let (mut rx, child) = command
-        .spawn()
-        .map_err(|e| format!("起動失敗: {e}"))?;
+    #[cfg(windows)]
+    {
+        let command: std::process::Command = command.into();
+        let log_dir = app.path().app_local_data_dir().map_err(|error| error.to_string())?.join("logs");
+        std::fs::create_dir_all(&log_dir).map_err(|error| error.to_string())?;
+        let log = std::fs::File::create(log_dir.join("llama-server.log")).map_err(|error| error.to_string())?;
+        let child = CommandChild::spawn(&command, log)
+            .map_err(|error| format!("翻訳サーバーを起動できませんでした: {error}"))?;
+        *server = Some(child);
+    }
 
-    *server = Some(child);
-
-    tauri::async_runtime::spawn(async move {
-        while let Some(event) = rx.recv().await {
-            log::info!("llama-server: {:?}", event);
-        }
-    });
+    #[cfg(not(windows))]
+    {
+        let (mut rx, child) = command.spawn().map_err(|error| format!("起動失敗: {error}"))?;
+        *server = Some(child);
+        tauri::async_runtime::spawn(async move {
+            while let Some(event) = rx.recv().await {
+                log::info!("llama-server: {:?}", event);
+            }
+        });
+    }
 
     model_manager::save_last_model(&app, &model_id)?;
 
@@ -103,16 +125,25 @@ fn start_server(
 }
 
 #[tauri::command]
-fn stop_server(
-    state: State<'_, ServerState>,
-) -> Result<(), String> {
-    let mut server = state
-        .child
-        .lock()
-        .map_err(|e| e.to_string())?;
+fn stop_server(state: State<'_, ServerState>) -> Result<(), String> {
+    stop_translation_server(&state)
+}
 
+fn stop_translation_server(state: &ServerState) -> Result<(), String> {
+    let mut server = state.child.lock().map_err(|error| error.to_string())?;
+
+    #[cfg(windows)]
+    if let Some(child) = server.as_ref() {
+        if child.try_wait().map_err(|error| error.to_string())?.is_none() {
+            child.kill().map_err(|error| error.to_string())?;
+        }
+        child.wait().map_err(|error| error.to_string())?;
+        *server = None;
+    }
+
+    #[cfg(not(windows))]
     if let Some(child) = server.take() {
-        child.kill().map_err(|e| e.to_string())?;
+        child.kill().map_err(|error| error.to_string())?;
     }
 
     Ok(())
@@ -162,6 +193,7 @@ pub fn run() {
             child: Mutex::new(None),
         })
         .manage(recorder::RecorderState::default())
+        .manage(zonos_server::ZonosServer::default())
         .invoke_handler(tauri::generate_handler![
             model_manager::list_models,
             model_manager::download_model,
@@ -173,6 +205,9 @@ pub fn run() {
             recorder::list_input_devices,
             recorder::start_recording,
             recorder::stop_recording,
+            zonos_server::start_zonos_server,
+            zonos_server::stop_zonos_server,
+            zonos_server::get_zonos_server_status,
         ])
         .setup(|app| {
             if cfg!(debug_assertions) {
@@ -188,13 +223,13 @@ pub fn run() {
         .expect("error while building tauri application")
         .run(|app, event| {
             if let tauri::RunEvent::Exit = event {
-                let state = app.state::<ServerState>();
+                if let Err(error) = stop_translation_server(&app.state::<ServerState>()) {
+                    log::error!("llama-server: {error}");
+                }
 
-                if let Ok(mut server) = state.child.lock() {
-                    if let Some(child) = server.take() {
-                        let _ = child.kill();
-                    }
-                };
+                if let Err(error) = app.state::<zonos_server::ZonosServer>().stop() {
+                    log::error!("ZONOS3: {error}");
+                }
             }
         });
 }

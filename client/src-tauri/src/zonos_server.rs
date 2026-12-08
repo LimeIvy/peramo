@@ -1,0 +1,309 @@
+use std::{
+    path::Path,
+    sync::{Mutex, MutexGuard},
+    time::{Duration, Instant},
+};
+
+#[cfg(windows)]
+use std::{
+    fs::{self, File},
+    net::TcpListener,
+    path::PathBuf,
+    process::Command,
+};
+
+#[cfg(not(windows))]
+use std::process::Child;
+#[cfg(windows)]
+use crate::windows_job::JobChild as Child;
+
+use serde::{Deserialize, Serialize};
+use tauri::{AppHandle, Manager};
+
+#[cfg(windows)]
+const HOST: &str = "127.0.0.1";
+#[cfg(windows)]
+const PORT: u16 = 1919;
+const BASE_URL: &str = "http://127.0.0.1:1919";
+const STARTUP_TIMEOUT: Duration = Duration::from_secs(60);
+const LOG_HINT: &str = "AppLocalData/logs/zonos3.log を確認してください。";
+
+// Peramo が起動した子だけをここで管理する。
+#[derive(Default)]
+pub struct ZonosServer {
+    state: Mutex<ProcessState>,
+}
+
+#[derive(Default)]
+struct ProcessState {
+    child: Option<RunningProcess>,
+    generation: u64,
+    last_exit: Option<String>,
+}
+
+struct RunningProcess {
+    child: Child,
+    started_at: Instant,
+}
+
+#[derive(Serialize)]
+#[serde(tag = "status", rename_all = "camelCase")]
+pub enum ZonosStatus {
+    Stopped,
+    Starting,
+    Ready {
+        #[serde(rename = "baseUrl")]
+        base_url: &'static str,
+        generation: u64,
+    },
+    Failed {
+        message: String,
+    },
+}
+
+#[derive(Deserialize)]
+struct Capabilities {
+    speaker_embedding_dim: Option<u32>,
+    speaker_embedding_upload: bool,
+    speaker_audio_upload: bool,
+    speaker_cfg_supported: bool,
+    speaker_cfg_modes: Vec<String>,
+}
+
+impl ZonosServer {
+    fn lock(&self) -> Result<MutexGuard<'_, ProcessState>, String> {
+        self.state
+            .lock()
+            .map_err(|_| "ZONOS3の実行状態を取得できませんでした。".into())
+    }
+
+    fn start(&self, data_dir: &Path) -> Result<(), String> {
+        let mut state = self.lock()?;
+        state.check_child()?;
+        if state.child.is_some() {
+            return Ok(());
+        }
+
+        let child = spawn_server(data_dir)?;
+        state.generation += 1;
+        state.last_exit = None;
+        state.child = Some(RunningProcess {
+            child,
+            started_at: Instant::now(),
+        });
+        Ok(())
+    }
+
+    pub fn stop(&self) -> Result<(), String> {
+        let mut state = self.lock()?;
+        state.check_child()?;
+        if let Some(process) = state.child.as_mut() {
+            process
+                .child
+                .kill()
+                .map_err(|error| format!("ZONOS3を停止できませんでした: {error}"))?;
+            process
+                .child
+                .wait()
+                .map_err(|error| format!("ZONOS3の終了を確認できませんでした: {error}"))?;
+        }
+
+        // 停止に失敗したときは ? で戻るので、操作ハンドルが残る。
+        state.child = None;
+        state.last_exit = None;
+        Ok(())
+    }
+
+    async fn status(&self) -> Result<ZonosStatus, String> {
+        let generation = {
+            let mut state = self.lock()?;
+            state.check_child()?;
+            if state.child.is_none() {
+                return Ok(state.inactive_status());
+            }
+            state.generation
+        };
+
+        // HTTP待ちの間に停止ボタンが押せるよう、ロックを解放してから通信する。
+        let probe = probe_capabilities().await;
+
+        let mut state = self.lock()?;
+        state.check_child()?;
+        let Some(process) = state.child.as_ref() else {
+            return Ok(state.inactive_status());
+        };
+
+        if state.generation != generation {
+            return Ok(ZonosStatus::Starting);
+        }
+
+        match probe {
+            Ok(true) => Ok(ZonosStatus::Ready {
+                base_url: BASE_URL,
+                generation,
+            }),
+            Ok(false) => Ok(ZonosStatus::Failed {
+                message: format!(
+                    "ZONOS3が音声登録・Embedding・Speaker CFGに対応していません。{LOG_HINT}"
+                ),
+            }),
+            Err(_) if process.started_at.elapsed() < STARTUP_TIMEOUT => Ok(ZonosStatus::Starting),
+            Err(error) => Ok(ZonosStatus::Failed {
+                message: format!("ZONOS3に接続できませんでした: {error}。{LOG_HINT}"),
+            }),
+        }
+    }
+}
+
+impl ProcessState {
+    fn check_child(&mut self) -> Result<(), String> {
+        if let Some(process) = self.child.as_mut() {
+            if let Some(exit) = process
+                .child
+                .try_wait()
+                .map_err(|error| format!("ZONOS3の状態を確認できませんでした: {error}"))?
+            {
+                self.child = None;
+                self.last_exit = Some(format!("ZONOS3が終了しました（{exit}）。{LOG_HINT}"));
+            }
+        }
+        Ok(())
+    }
+
+    fn inactive_status(&self) -> ZonosStatus {
+        match &self.last_exit {
+            Some(message) => ZonosStatus::Failed {
+                message: message.clone(),
+            },
+            None => ZonosStatus::Stopped,
+        }
+    }
+}
+
+#[cfg(windows)]
+fn required_file(path: PathBuf) -> Result<PathBuf, String> {
+    match fs::metadata(&path) {
+        Ok(metadata) if metadata.is_file() && metadata.len() > 0 => Ok(path),
+        Ok(_) => Err(format!("ZONOS3のファイルが無効です: {}", path.display())),
+        Err(error) => Err(format!(
+            "ZONOS3のファイルを確認できません: {} ({error})",
+            path.display()
+        )),
+    }
+}
+
+#[cfg(windows)]
+fn spawn_server(data_dir: &Path) -> Result<Child, String> {
+    if !cfg!(target_arch = "x86_64") {
+        return Err("このZONOS3ランタイムはWindows x64用です。".into());
+    }
+
+    let runtime = data_dir.join("runtimes/zonos3/windows-x64-cuda");
+    let models = data_dir.join("models/zonos3");
+    let exe = required_file(runtime.join("zonos3-server.exe"))?;
+    let ffmpeg = required_file(runtime.join("ffmpeg.exe"))?;
+    let backbone = required_file(models.join("backbone-ptq.gguf"))?;
+    let zac = required_file(models.join("zac-keep2.gguf"))?;
+    let speaker_encoder = required_file(models.join("spk-encoder.gguf"))?;
+
+    for name in [
+        "ggml.dll",
+        "ggml-base.dll",
+        "ggml-cpu.dll",
+        "ggml-cuda.dll",
+        "cudart64_13.dll",
+        "cublas64_13.dll",
+        "cublasLt64_13.dll",
+    ] {
+        required_file(runtime.join(name))?;
+    }
+
+    // 起動前に、すでに使われているポートを検出する。
+    let port_check = TcpListener::bind((HOST, PORT))
+        .map_err(|error| format!("ZONOS3用のポート {PORT} を使用できません: {error}"))?;
+
+    let log_dir = data_dir.join("logs");
+    fs::create_dir_all(&log_dir)
+        .map_err(|error| format!("ZONOS3のログフォルダを作成できません: {error}"))?;
+    let log = File::create(log_dir.join("zonos3.log"))
+        .map_err(|error| format!("ZONOS3のログを作成できません: {error}"))?;
+
+    let mut command = Command::new(exe);
+    command
+        .current_dir(&runtime)
+        .env("ZONOS3_FFMPEG", ffmpeg)
+        .env_remove("ZONOS3_ACCESS_TOKEN")
+        .arg(backbone)
+        .arg("--zac")
+        .arg(zac)
+        .arg("--spk-encoder")
+        .arg(speaker_encoder)
+        .args([
+            "--host",
+            HOST,
+            "--port",
+            &PORT.to_string(),
+            "--gpu",
+            "--batch",
+            "2",
+        ]);
+
+    drop(port_check);
+    Child::spawn(&command, log)
+        .map_err(|error| format!("ZONOS3を起動できませんでした: {error}。{LOG_HINT}"))
+}
+
+#[cfg(not(windows))]
+fn spawn_server(_data_dir: &Path) -> Result<Child, String> {
+    Err("このZONOS3ランタイムはWindows x64用です。".into())
+}
+
+async fn probe_capabilities() -> Result<bool, reqwest::Error> {
+    let client = reqwest::Client::builder()
+        .no_proxy()
+        .redirect(reqwest::redirect::Policy::none())
+        .timeout(Duration::from_secs(2))
+        .build()?;
+
+    let capabilities = client
+        .get(format!("{BASE_URL}/v2/capabilities"))
+        .send()
+        .await?
+        .error_for_status()?
+        .json::<Capabilities>()
+        .await?;
+
+    Ok(capabilities.speaker_embedding_dim == Some(192)
+        && capabilities.speaker_embedding_upload
+        && capabilities.speaker_audio_upload
+        && capabilities.speaker_cfg_supported
+        && capabilities
+            .speaker_cfg_modes
+            .iter()
+            .any(|mode| mode == "embedding"))
+}
+
+#[tauri::command]
+pub async fn start_zonos_server(app: AppHandle) -> Result<(), String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let data_dir = app
+            .path()
+            .app_local_data_dir()
+            .map_err(|error| error.to_string())?;
+        app.state::<ZonosServer>().start(&data_dir)
+    })
+    .await
+    .map_err(|error| error.to_string())?
+}
+
+#[tauri::command]
+pub async fn stop_zonos_server(app: AppHandle) -> Result<(), String> {
+    tauri::async_runtime::spawn_blocking(move || app.state::<ZonosServer>().stop())
+        .await
+        .map_err(|error| error.to_string())?
+}
+
+#[tauri::command]
+pub async fn get_zonos_server_status(app: AppHandle) -> Result<ZonosStatus, String> {
+    app.state::<ZonosServer>().status().await
+}
