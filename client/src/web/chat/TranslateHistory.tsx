@@ -1,5 +1,5 @@
 import { useEffect, useRef } from "react";
-import { useTranslationStore } from "../../common/translation/translationStore";
+import { useTranslationStore } from "@/features/translation/translationStore";
 
 type Props = { errors?: (string | undefined)[]; interimText?: string };
 

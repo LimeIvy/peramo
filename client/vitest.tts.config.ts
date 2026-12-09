@@ -5,6 +5,6 @@ export default defineConfig({
   resolve: { alias: { "@": fileURLToPath(new URL("./src", import.meta.url)) } },
   test: {
     environment: "node",
-    include: ["src/common/tts/*.test.ts", "src/common/translation/translationStore.test.ts"],
+    include: ["src/features/tts/*.test.ts", "src/features/translation/translationStore.test.ts"],
   },
 });

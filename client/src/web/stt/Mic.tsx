@@ -3,8 +3,8 @@
 // import { unlockTts } from "../../common/tts/ttsPlayback";
 // import { MyIcon } from "../../common/components/Icons";
 // import LanguageSelect from "../../common/components/LanguageSelect";
-// import { Translation } from "../../common/translation/Translation";
-// import { useTranslationStore } from "../../common/translation/translationStore";
+// import { Translation } from "@/features/translation/Translation";
+// import { useTranslationStore } from "@/features/translation/translationStore";
 //
 // type Recognition = {
 //   lang: string;
