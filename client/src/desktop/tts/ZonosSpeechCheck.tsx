@@ -2,12 +2,9 @@ import { useEffect, useRef, useState } from "react";
 import AppButton from "@/common/components/ui/button";
 import type { SpeechLanguageCode } from "@/common/data/speechLanguages";
 import { requestSpeech } from "@/common/tts/ttsApi";
-import { useTtsStore } from "@/common/tts/ttsStore";
 import { getZonosSpeaker } from "@/common/tts/zonosServer";
 
 export default function ZonosSpeechCheck() {
-  const provider = useTtsStore((state) => state.provider);
-  const setProvider = useTtsStore((state) => state.setProvider);
   const requestRef = useRef<AbortController | null>(null);
   const urlRef = useRef<string | null>(null);
   const [audioUrl, setAudioUrl] = useState<string | null>(null);
@@ -70,13 +67,6 @@ export default function ZonosSpeechCheck() {
           英語の音声を生成
         </AppButton>
       </div>
-      <p aria-live="polite">会話の読み上げ: {provider === "zonos3" ? "ZONOS3-Mini" : "CosyVoice 3"}</p>
-      <AppButton
-        variant="secondary"
-        onPress={() => setProvider(provider === "zonos3" ? "cosyvoice" : "zonos3")}
-      >
-        {provider === "zonos3" ? "会話の読み上げをCosyVoice 3に切り替える" : "会話の読み上げをZONOS3に切り替える"}
-      </AppButton>
       <div aria-live="polite">
         {isPending && <p>生成中…</p>}
         {error && <p>{error}</p>}
