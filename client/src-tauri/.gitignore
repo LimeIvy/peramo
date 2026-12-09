@@ -11,6 +11,9 @@
 *.gguf
 *.safetensors
 
+# Generated Windows runtime bundle
+/runtimes/
+
 # Temporary files
 *.tmp
 *.part

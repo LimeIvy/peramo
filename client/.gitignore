@@ -28,3 +28,6 @@ dist-ssr
 *storybook.log
 storybook-static
 docs/
+
+# Generated third-party notices for the application
+/public/third-party-licenses/

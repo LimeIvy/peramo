@@ -1,0 +1,21 @@
+{
+  "identifier": "io.github.limeivy.peramo",
+  "build": {
+    "beforeBuildCommand": "npm run build:windows-setup"
+  },
+  "bundle": {
+    "resources": {
+      "../../LICENSE": "LICENSE.txt",
+      "binaries/*.dll": "binaries/",
+      "runtimes/zonos3/zonos3-windows-x64-cuda.zip": "runtimes/zonos3/zonos3-windows-x64-cuda.zip",
+      "runtimes/zonos3/licenses/": "runtimes/zonos3/licenses/",
+      "runtimes/zonos3/sources/": "runtimes/zonos3/sources/",
+      "../public/third-party-licenses/": "licenses/"
+    },
+    "windows": {
+      "nsis": {
+        "compression": "zlib"
+      }
+    }
+  }
+}
