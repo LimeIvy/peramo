@@ -23,7 +23,7 @@ export async function getReadyZonos() {
   if (result.status === "failed") throw new Error(result.message);
   if (result.status === "starting") throw new Error("ZONOS3は起動中です。準備ができてから再試行してください。");
   if (result.status !== "ready") {
-    throw new Error("設定画面でZONOS3を起動し、準備が完了してから再試行してください。");
+    throw new Error("設定の「読み上げ」でローカルを選択し、ZONOS3の準備完了を待ってください。");
   }
   return result;
 }

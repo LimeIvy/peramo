@@ -200,21 +200,13 @@ fn spawn_server(data_dir: &Path) -> Result<Child, String> {
 
     let runtime = data_dir.join("runtimes/zonos3/windows-x64-cuda");
     let models = data_dir.join("models/zonos3");
-    let exe = required_file(runtime.join("zonos3-server.exe"))?;
-    let ffmpeg = required_file(runtime.join("ffmpeg.exe"))?;
+    let exe = runtime.join("zonos3-server.exe");
+    let ffmpeg = runtime.join("ffmpeg.exe");
     let backbone = required_file(models.join("backbone-ptq.gguf"))?;
     let zac = required_file(models.join("zac-keep2.gguf"))?;
     let speaker_encoder = required_file(models.join("spk-encoder.gguf"))?;
 
-    for name in [
-        "ggml.dll",
-        "ggml-base.dll",
-        "ggml-cpu.dll",
-        "ggml-cuda.dll",
-        "cudart64_13.dll",
-        "cublas64_13.dll",
-        "cublasLt64_13.dll",
-    ] {
+    for name in crate::zonos_install::RUNTIME_FILES {
         required_file(runtime.join(name))?;
     }
 

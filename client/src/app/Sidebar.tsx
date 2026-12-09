@@ -10,7 +10,7 @@ const items = [
   { to: "/settings", label: { ja: "設定", en: "Settings" }, icon: Settings },
 ];
 
-export default function Sidebar() {
+export default function Sidebar({ inert = false }: { inert?: boolean }) {
   const locale = useUiLocaleStore((state) => state.locale);
   const location = useLocation();
   const navigate = useNavigate();
@@ -22,7 +22,7 @@ export default function Sidebar() {
     )?.to ?? "/conversation";
 
   return (
-    <aside lang={locale} className="w-52 shrink-0 border-r border-[#DDEBE8] bg-white p-4">
+    <aside inert={inert} lang={locale} className="w-52 shrink-0 border-r border-[#DDEBE8] bg-white p-4">
       <div className="flex items-center justify-center gap-2 mt-2 mb-8">
         <img
           alt="Peramo Logo"

@@ -29,7 +29,7 @@ const labels = {
     cloudTitle: "Cloud · CosyVoice 3",
     cloudContent: "Generates speech through a server to reduce the load on your PC.",
     localTitle: "Local · ZONOS3-Mini",
-    localContent: "Generates speech on your PC. Start ZONOS3 and register a voice profile before using it.",
+    localContent: "Generates speech on your PC. ZONOS3 starts automatically and uses a registered voice profile.",
   },
 };
 

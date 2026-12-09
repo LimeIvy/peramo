@@ -27,7 +27,7 @@ export async function prepareVoiceRegistration() {
     throw new Error(
       zonos.status === "starting"
         ? "ZONOS3は起動中です。準備ができてから再試行してください。"
-        : "設定画面でZONOS3を起動してください。",
+        : "設定の「読み上げ」でローカルを選択し、ZONOS3の準備完了を待ってください。",
     );
   }
 

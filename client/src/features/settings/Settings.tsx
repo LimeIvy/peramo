@@ -1,12 +1,17 @@
+import { getVersion } from "@tauri-apps/api/app";
+import { isTauri } from "@tauri-apps/api/core";
+import { useEffect, useState, useSyncExternalStore } from "react";
 import MicSelect from "@/common/components/MicSelect";
 import { useUiLocaleStore } from "@/common/stores/uiLocaleStore";
 import { useTtsStore } from "@/features/tts/ttsStore";
+import { applyZonosProvider, useZonosRuntime } from "@/features/tts/zonosRuntime";
+import ZonosPreparation from "@/features/tts/ZonosPreparation";
 import SettingsScreen from "./SettingsScreen";
 import { useMicrophoneSelection } from "../stt/useMicrophoneSelection";
 import WhisperModelSettings from "../stt/WhisperModelSettings";
-import ModelManager from "../translation/ModelManager";
-import ZonosServerCheck from "../tts/ZonosServerCheck";
-import ZonosSpeechCheck from "../tts/ZonosSpeechCheck";
+import AppInformationSettings from "./AppInformationSettings";
+import AppUpdateSettings from "./AppUpdateSettings";
+import { checkAppUpdate, installAppUpdate, isUpdateBlocked, subscribeToUpdateBlocker, useAppUpdater } from "./appUpdater";
 
 function DeviceSettings() {
   const { devices, selectedDeviceId, setSelectedDeviceId, error } = useMicrophoneSelection();
@@ -24,6 +29,20 @@ export default function Settings() {
   const setLocale = useUiLocaleStore((state) => state.setLocale);
   const provider = useTtsStore((state) => state.provider);
   const setProvider = useTtsStore((state) => state.setProvider);
+  const zonos = useZonosRuntime();
+  const update = useAppUpdater((state) => state.update);
+  const [version, setVersion] = useState<string | null>(null);
+  const updateBlocked = useSyncExternalStore(subscribeToUpdateBlocker, isUpdateBlocked);
+
+  useEffect(() => {
+    if (!isTauri()) return;
+
+    let active = true;
+    void getVersion().then((currentVersion) => {
+      if (active) setVersion(currentVersion);
+    }).catch((error) => console.error("Could not read the installed app version", error));
+    return () => { active = false; };
+  }, []);
 
   return (
     <SettingsScreen
@@ -31,23 +50,17 @@ export default function Settings() {
       onLocaleChange={setLocale}
       provider={provider}
       onProviderChange={setProvider}
+      generalExtras={(
+        <>
+          <AppUpdateSettings locale={locale} update={update} blocked={updateBlocked}
+            onCheck={() => void checkAppUpdate()} onInstall={() => void installAppUpdate()} />
+          <AppInformationSettings locale={locale} version={version} />
+        </>
+      )}
       devices={<DeviceSettings />}
       transcription={<div lang="ja"><WhisperModelSettings /></div>}
-      generalExtras={<div lang="ja"><ModelManager /></div>}
       speechExtras={(
-        <details
-          lang={locale}
-          open={provider === "zonos3"}
-          className="rounded-3xl border border-button-border bg-button-surface shadow-secondary"
-        >
-          <summary className="cursor-pointer rounded-3xl px-5 py-4 font-bold sm:px-6">
-            {locale === "ja" ? "ZONOS3の起動と停止" : "Start or stop ZONOS3"}
-          </summary>
-          <div lang="ja">
-            <ZonosServerCheck />
-            {import.meta.env.DEV && <ZonosSpeechCheck />}
-          </div>
-        </details>
+        <ZonosPreparation state={zonos} locale={locale} onRetry={() => void applyZonosProvider(provider)} />
       )}
     />
   );

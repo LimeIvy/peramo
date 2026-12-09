@@ -8,22 +8,23 @@ use tauri::{AppHandle, Emitter, Manager};
 const REPO: &str = "pfnet/plamo-3-translate-0.8b-GGUF";
 const GGUF: &str = "plamo-3-translate-0.8b-Q4_K_M.gguf";
 const TEMPLATE: &str = "chat_template.jinja";
+pub(crate) const DEFAULT_TRANSLATION_MODEL: &str = "plamo-0.8b";
 const WHISPER_REPO: &str = "ggerganov/whisper.cpp";
 const WHISPER_REVISION: &str = "5359861c739e955e79d9a303bcbc70fb988958b1";
 static PLAMO_DOWNLOAD: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
 static WHISPER_DOWNLOAD: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
 
 #[derive(Clone, Copy)]
-struct DownloadVerification {
-    size_bytes: u64,
-    sha256: &'static str,
+pub(crate) struct DownloadVerification<'a> {
+    pub size_bytes: u64,
+    pub sha256: &'a str,
 }
 
 struct WhisperModel {
     id: &'static str,
     name: &'static str,
     file_name: &'static str,
-    verification: DownloadVerification,
+    verification: DownloadVerification<'static>,
 }
 
 const WHISPER_MODELS: [WhisperModel; 3] = [
@@ -89,7 +90,7 @@ pub fn model_files(
     app: &AppHandle,
     model_id: &str,
 ) -> Result<(PathBuf, PathBuf), String> {
-    if model_id != "plamo-0.8b" {
+    if model_id != DEFAULT_TRANSLATION_MODEL {
         return Err("未対応のモデルです".into());
     }
 
@@ -164,11 +165,11 @@ fn whisper_model_info(dir: &Path, model: &WhisperModel) -> ModelInfo {
     }
 }
 
-async fn download_file(
+pub(crate) async fn download_file(
     client: &reqwest::Client,
     url: &str,
     destination: &Path,
-    verification: Option<DownloadVerification>,
+    verification: Option<DownloadVerification<'_>>,
     mut report_progress: impl FnMut(u64, Option<u64>),
 ) -> Result<(), String> {
     use tokio::io::AsyncWriteExt;
@@ -237,7 +238,7 @@ async fn download_file(
     result
 }
 
-fn report_download_progress(
+pub(crate) fn report_download_progress(
     app: &AppHandle,
     model_id: &str,
     downloaded_bytes: u64,
@@ -276,6 +277,19 @@ async fn download_whisper_model(app: &AppHandle, model: &WhisperModel) -> Result
         |downloaded, total| report_download_progress(app, model.id, downloaded, total),
     )
     .await
+}
+
+pub(crate) async fn prepare_whisper_model(app: &AppHandle, model_id: Option<&str>) -> Result<(String, PathBuf), String> {
+    let dir = model_dir(app, "whisper")?;
+    let model = match model_id {
+        Some(id) => WHISPER_MODELS.iter().find(|model| model.id == id)
+            .ok_or("選択されたWhisperモデルに対応していません。")?,
+        None => WHISPER_MODELS.iter()
+            .find(|model| is_whisper_model_installed(&dir.join(model.file_name), model))
+            .unwrap_or(&WHISPER_MODELS[0]),
+    };
+    download_whisper_model(app, model).await?;
+    Ok((model.id.to_owned(), installed_whisper_model_path(&dir, model.id)?))
 }
 
 #[tauri::command]

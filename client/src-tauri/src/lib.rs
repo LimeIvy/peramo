@@ -1,7 +1,9 @@
 
 mod model_manager;
 mod recorder;
+mod updater;
 mod voice_profiles;
+mod zonos_install;
 mod zonos_server;
 #[cfg(windows)]
 mod windows_job;
@@ -26,6 +28,10 @@ fn start_server(
     state: State<'_, ServerState>,
     model_id: String,
 ) -> Result<(), String> {
+    start_translation_server(&app, &state, &model_id)
+}
+
+fn start_translation_server(app: &tauri::AppHandle, state: &ServerState, model_id: &str) -> Result<(), String> {
     let mut server = state
         .child
         .lock()
@@ -39,14 +45,11 @@ fn start_server(
     }
 
     if server.is_some() {
-        return Err(
-            "サーバーは起動済みです。切り替える場合は先に停止してください"
-                .into(),
-        );
+        return Ok(());
     }
 
     let (gguf, template) =
-        model_manager::model_files(&app, &model_id)?;
+        model_manager::model_files(app, model_id)?;
 
     if !gguf.is_file() || !template.is_file() {
         return Err(
@@ -118,11 +121,22 @@ fn start_server(
         });
     }
 
-    model_manager::save_last_model(&app, &model_id)?;
+    model_manager::save_last_model(app, model_id)?;
 
     log::info!("翻訳モデル {} の起動を開始", model_id);
 
     Ok(())
+}
+
+#[tauri::command]
+async fn prepare_translation_server(app: tauri::AppHandle) -> Result<(), String> {
+    let model_id = model_manager::load_last_model(&app)?
+        .unwrap_or_else(|| model_manager::DEFAULT_TRANSLATION_MODEL.to_owned());
+    model_manager::download_model(app.clone(), model_id.clone()).await?;
+    tauri::async_runtime::spawn_blocking(move || {
+        start_translation_server(&app, &app.state::<ServerState>(), &model_id)
+    })
+    .await.map_err(|error| error.to_string())?
 }
 
 #[tauri::command]
@@ -186,9 +200,27 @@ async fn check_server_health() -> bool {
     }
 }
 
+fn stop_local_servers(app: &tauri::AppHandle) {
+    if let Err(error) = stop_translation_server(&app.state::<ServerState>()) {
+        log::error!("llama-server: {error}");
+    }
+    if let Err(error) = app.state::<zonos_server::ZonosServer>().stop() {
+        log::error!("ZONOS3: {error}");
+    }
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
-    tauri::Builder::default()
+    let context = tauri::generate_context!();
+    let builder = tauri::Builder::default();
+    #[cfg(desktop)]
+    let builder = if updater::configured(context.config()) {
+        builder.plugin(tauri_plugin_updater::Builder::new().build())
+    } else {
+        builder
+    };
+
+    builder
         .plugin(tauri_plugin_shell::init())
         .manage(ServerState {
             child: Mutex::new(None),
@@ -202,9 +234,11 @@ pub fn run() {
             model_manager::delete_model,
             get_last_model,
             start_server,
+            prepare_translation_server,
             stop_server,
             check_server_health,
             recorder::list_input_devices,
+            recorder::warm_up_whisper,
             recorder::start_recording,
             recorder::stop_recording,
             recorder::voice_capture::start_voice_capture,
@@ -218,9 +252,13 @@ pub fn run() {
             voice_profiles::list_voice_profiles,
             voice_profiles::select_voice_profile,
             voice_profiles::delete_voice_profile,
+            zonos_install::install_zonos,
             zonos_server::start_zonos_server,
             zonos_server::stop_zonos_server,
             zonos_server::get_zonos_server_status,
+            updater::check_app_update,
+            #[cfg(desktop)]
+            updater::install_app_update,
         ])
         .setup(|app| {
             if cfg!(debug_assertions) {
@@ -232,17 +270,11 @@ pub fn run() {
             }
             Ok(())
         })
-        .build(tauri::generate_context!())
+        .build(context)
         .expect("error while building tauri application")
         .run(|app, event| {
             if let tauri::RunEvent::Exit = event {
-                if let Err(error) = stop_translation_server(&app.state::<ServerState>()) {
-                    log::error!("llama-server: {error}");
-                }
-
-                if let Err(error) = app.state::<zonos_server::ZonosServer>().stop() {
-                    log::error!("ZONOS3: {error}");
-                }
+                stop_local_servers(app);
             }
         });
 }

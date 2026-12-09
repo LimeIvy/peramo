@@ -4,7 +4,7 @@ use cpal::{
     SampleFormat,
 };
 use serde::Serialize;
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, atomic::{AtomicU64, Ordering}};
 use std::path::{Path, PathBuf};
 use whisper_rs::{
     FullParams,
@@ -14,6 +14,38 @@ use whisper_rs::{
 };
 
 pub(crate) mod voice_capture;
+
+static WHISPER_MODEL: Mutex<Option<(PathBuf, WhisperContext)>> = Mutex::new(None);
+static WHISPER_WARMUP_REQUEST: AtomicU64 = AtomicU64::new(0);
+
+#[tauri::command]
+pub async fn warm_up_whisper(app: tauri::AppHandle, model_id: Option<String>) -> Result<String, String> {
+    let request = WHISPER_WARMUP_REQUEST.fetch_add(1, Ordering::Relaxed) + 1;
+    let (id, path) = model_manager::prepare_whisper_model(&app, model_id.as_deref()).await?;
+    tauri::async_runtime::spawn_blocking(move || {
+        let mut model = WHISPER_MODEL.lock().map_err(|error| error.to_string())?;
+        if WHISPER_WARMUP_REQUEST.load(Ordering::Relaxed) == request {
+            get_whisper_context(&mut model, &path)?;
+        }
+        Ok(id)
+    }).await.map_err(|error| error.to_string())?
+}
+
+fn get_whisper_context<'a>(
+    cache: &'a mut Option<(PathBuf, WhisperContext)>,
+    path: &Path,
+) -> Result<&'a WhisperContext, String> {
+    if cache.as_ref().is_none_or(|(loaded, _)| loaded != path) {
+        // 古いモデルを先に解放して、モデル切り替えでメモリを二重に使わない。
+        *cache = None;
+        let mut parameters = WhisperContextParameters::default();
+        parameters.use_gpu(false);
+        let context = WhisperContext::new_with_params(path, parameters)
+            .map_err(|error| format!("Whisperモデルの読み込みに失敗しました: {error}"))?;
+        *cache = Some((path.to_owned(), context));
+    }
+    cache.as_ref().map(|(_, context)| context).ok_or_else(|| "Whisperモデルを取得できませんでした。".into())
+}
 
 #[derive(Default)]
 pub struct RecorderState {
@@ -464,19 +496,8 @@ fn transcribe(audio: &[f32], locale: &str, model_path: &Path) -> Result<String, 
         return Err("音声データが空です".into());
     }
 
-    let mut context_parameters =
-        WhisperContextParameters::default();
-
-    // 最初はCPUのみで動かす
-    context_parameters.use_gpu(false);
-
-    let context = WhisperContext::new_with_params(
-        model_path,
-        context_parameters,
-    )
-    .map_err(|error| {
-        format!("Whisperモデルの読み込みに失敗しました: {error}")
-    })?;
+    let mut cache = WHISPER_MODEL.lock().map_err(|error| error.to_string())?;
+    let context = get_whisper_context(&mut cache, model_path)?;
 
     let mut state = context
         .create_state()
