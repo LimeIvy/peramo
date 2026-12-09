@@ -7,18 +7,23 @@ import { cn } from "@/common/lib/utils";
 
 type MicButtonProps = Omit<ButtonProps, "children" | "onPress"> & {
   isLoading?: boolean;
+  isRecording?: boolean;
   onRecordingChange?: (isRecording: boolean) => void;
 };
 
 export default function MicButton({
   isLoading = false,
+  isRecording: controlledIsRecording,
   onRecordingChange,
   ...props
 }: MicButtonProps) {
-  const [isRecording, setIsRecording] = useState(false);
+  const [localIsRecording, setLocalIsRecording] = useState(false);
+  const isRecording = controlledIsRecording ?? localIsRecording;
   const toggleRecording = () => {
     const nextValue = !isRecording;
-    setIsRecording(nextValue);
+    if (controlledIsRecording === undefined) {
+      setLocalIsRecording(nextValue);
+    }
     onRecordingChange?.(nextValue);
   };
 

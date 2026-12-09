@@ -133,14 +133,33 @@ pub fn list_whisper_models(app: AppHandle) -> Result<Vec<ModelInfo>, String> {
         .collect())
 }
 
-fn whisper_model_info(dir: &Path, model: &WhisperModel) -> ModelInfo {
-    let downloaded = std::fs::metadata(dir.join(model.file_name))
-        .is_ok_and(|file| file.is_file() && file.len() == model.verification.size_bytes);
+pub(crate) fn installed_whisper_model_path(dir: &Path, model_id: &str) -> Result<PathBuf, String> {
+    let model = WHISPER_MODELS
+        .iter()
+        .find(|model| model.id == model_id)
+        .ok_or("選択されたWhisperモデルに対応していません。設定でモデルを選び直してください。")?;
 
+    let path = dir.join(model.file_name);
+    if !is_whisper_model_installed(&path, model) {
+        return Err(format!(
+            "{}のファイルを利用できません。設定でモデルをダウンロードしてください。",
+            model.name
+        ));
+    }
+
+    Ok(path)
+}
+
+fn is_whisper_model_installed(path: &Path, model: &WhisperModel) -> bool {
+    std::fs::metadata(path)
+        .is_ok_and(|file| file.is_file() && file.len() == model.verification.size_bytes)
+}
+
+fn whisper_model_info(dir: &Path, model: &WhisperModel) -> ModelInfo {
     ModelInfo {
         id: model.id.into(),
         name: model.name.into(),
-        downloaded,
+        downloaded: is_whisper_model_installed(&dir.join(model.file_name), model),
         size_bytes: Some(model.verification.size_bytes),
     }
 }
@@ -375,7 +394,10 @@ pub fn load_last_model(
 
 #[cfg(test)]
 mod tests {
-    use super::{DownloadVerification, WHISPER_MODELS, download_file, whisper_model_info};
+    use super::{
+        DownloadVerification, WHISPER_MODELS, download_file, installed_whisper_model_path,
+        whisper_model_info,
+    };
     use std::{
         io::{BufRead, BufReader, Write},
         net::TcpListener,
@@ -401,6 +423,27 @@ mod tests {
                 ("whisper-large-v2", Some(3_094_623_691), false),
             ],
         );
+    }
+
+    #[test]
+    fn rejects_unavailable_and_unknown_whisper_models() {
+        let dir = std::env::temp_dir().join(format!(
+            "peramo-whisper-selection-{}-{}",
+            std::process::id(),
+            SystemTime::now().duration_since(UNIX_EPOCH).unwrap().as_nanos()
+        ));
+        std::fs::create_dir(&dir).unwrap();
+        let missing = installed_whisper_model_path(&dir, "whisper-medium");
+        let path = dir.join("ggml-medium.bin");
+        std::fs::write(&path, b"incomplete").unwrap();
+        let incomplete = installed_whisper_model_path(&dir, "whisper-medium");
+        let unknown = installed_whisper_model_path(&dir, "ggml-medium.bin");
+        std::fs::remove_file(path).unwrap();
+        std::fs::remove_dir(dir).unwrap();
+
+        assert!(missing.unwrap_err().contains("Whisper Medium"));
+        assert!(incomplete.unwrap_err().contains("Whisper Medium"));
+        assert!(unknown.unwrap_err().contains("モデルを選び直してください"));
     }
 
     #[test]

@@ -1,10 +1,11 @@
+use crate::model_manager;
 use cpal::{
     traits::{DeviceTrait, HostTrait, StreamTrait},
     SampleFormat,
 };
 use serde::Serialize;
 use std::sync::{Arc, Mutex};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use whisper_rs::{
     FullParams,
     SamplingStrategy,
@@ -22,6 +23,7 @@ struct Recording {
     samples: Arc<Mutex<Vec<f32>>>,
     sample_rate: u32,
     channels: u16,
+    model_path: PathBuf,
 }
 
 #[derive(Serialize)]
@@ -43,9 +45,11 @@ pub struct AudioInputDevice {
 
 #[tauri::command]
 pub fn start_recording(
-      state: tauri::State<'_, RecorderState>,
-      device_id: Option<String>,
-  ) -> Result<(), String> {
+    app: tauri::AppHandle,
+    state: tauri::State<'_, RecorderState>,
+    device_id: Option<String>,
+    model_id: Option<String>,
+) -> Result<(), String> {
     let mut recording = state
         .recording
         .lock()
@@ -54,6 +58,22 @@ pub fn start_recording(
     if recording.is_some() {
         return Err("すでに録音中です".into());
     }
+
+    let model_path = match model_id {
+        Some(id) => {
+            let dir = model_manager::model_dir(&app, "whisper")?;
+            model_manager::installed_whisper_model_path(&dir, &id)?
+        }
+        None => {
+            let path = Path::new(env!("CARGO_MANIFEST_DIR"))
+                .join("models")
+                .join("ggml-base.bin");
+            if !path.is_file() {
+                return Err("設定でWhisperモデルをダウンロードし、選択してください。".into());
+            }
+            path
+        }
+    };
 
     let host = cpal::default_host();
 
@@ -121,13 +141,14 @@ pub fn start_recording(
         samples,
         sample_rate,
         channels,
+        model_path,
     });
 
     Ok(())
 }
 
 #[tauri::command]
-pub fn stop_recording(
+pub async fn stop_recording(
     state: tauri::State<'_, RecorderState>,
     language: String,
 ) -> Result<RecordingResult, String> {
@@ -138,12 +159,19 @@ pub fn stop_recording(
         .take()
         .ok_or("録音されていません")?;
 
+    tauri::async_runtime::spawn_blocking(move || finish_recording(recording, &language))
+        .await
+        .map_err(|error| error.to_string())?
+}
+
+fn finish_recording(recording: Recording, language: &str) -> Result<RecordingResult, String> {
     // Streamを停止してから音声データを取得する
     let Recording {
         _stream,
         samples,
         sample_rate,
         channels,
+        model_path,
     } = recording;
 
     drop(_stream);
@@ -172,7 +200,7 @@ pub fn stop_recording(
     let audio = resample_to_16khz(&mono,
     sample_rate);
 
-    let transcript = transcribe(&audio, &language)?;
+    let transcript = transcribe(&audio, language, &model_path)?;
 
     Ok(RecordingResult {
         sample_count,
@@ -400,23 +428,9 @@ fn normalize_language_code(locale: &str) -> Result<String, String> {
     Ok(language)
 }
 
-fn transcribe(audio: &[f32], locale: &str) -> Result<String,
-String> {
+fn transcribe(audio: &[f32], locale: &str, model_path: &Path) -> Result<String, String> {
     if audio.is_empty() {
         return Err("音声データが空です".into());
-    }
-
-    let model_path = PathBuf::from(
-        env!("CARGO_MANIFEST_DIR"),
-    )
-    .join("models")
-    .join("ggml-base.bin");
-
-    if !model_path.is_file() {
-        return Err(format!(
-            "Whisperモデルが見つかりません: {}",
-            model_path.display(),
-        ));
     }
 
     let mut context_parameters =
@@ -426,7 +440,7 @@ String> {
     context_parameters.use_gpu(false);
 
     let context = WhisperContext::new_with_params(
-        &model_path,
+        model_path,
         context_parameters,
     )
     .map_err(|error| {

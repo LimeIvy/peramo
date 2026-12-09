@@ -2,7 +2,9 @@ import { useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import MicButton from "../../common/components/ui/mic-button";
 import { getSpeechLanguage, type SpeechLanguageCode } from "@/common/data/speechLanguages";
+import { useMicStore } from "@/common/stores/micStore";
 import { useTranslationStore } from "@/common/translation/translationStore";
+import { useWhisperModelSelection } from "./whisperModelStore";
 
 type RecordingResult = {
   sampleCount: number;
@@ -21,52 +23,55 @@ export default function Mic({
   deviceId,
   language,
 }: MicProps) {
-  const [isLoading, setIsLoading] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const recordingStatus = useMicStore((state) => state.recordingStatus);
   const addSegment = useTranslationStore((state) => state.addSegment);
 
-  const start = async () => {
-    if (!deviceId) {
+  const handleRecordingChange = async (nextIsRecording: boolean) => {
+    const { recordingStatus, setRecordingStatus } = useMicStore.getState();
+    if (nextIsRecording ? recordingStatus !== "idle" || !deviceId : recordingStatus !== "recording") {
       return;
     }
 
-    await invoke("start_recording", {
-      deviceId,
-    });
-
-  };
-
-  const end = async () => {
-    const recording =
-      await invoke<RecordingResult>(
-        "stop_recording",
-        { language: getSpeechLanguage(language).whisper },
-      );
-
-    if (recording.transcript.trim()) {
-      addSegment(recording.transcript);
-    }
-  };
-
-  const handleRecordingChange = async (nextIsRecording: boolean) => {
-    setIsLoading(true);
+    setRecordingStatus(nextIsRecording ? "starting" : "transcribing");
+    setError(null);
 
     try {
       if (nextIsRecording) {
-        await start();
+        await invoke("start_recording", {
+          deviceId,
+          modelId: useWhisperModelSelection.getState().selectedModelId,
+        });
+        setRecordingStatus("recording");
       } else {
-        await end();
+        const recording = await invoke<RecordingResult>("stop_recording", {
+          language: getSpeechLanguage(language).whisper,
+        });
+
+        if (recording.transcript.trim()) {
+          addSegment(recording.transcript);
+        }
+        setRecordingStatus("idle");
       }
-    } finally {
-      setIsLoading(false);
+    } catch (error) {
+      setError(String(error));
+      setRecordingStatus("idle");
     }
   };
 
   return (
-    <div className="space-y-4">
+    <div className="relative">
       <MicButton
-        isLoading={isLoading}
+        isLoading={recordingStatus === "starting" || recordingStatus === "transcribing"}
+        isRecording={recordingStatus === "recording"}
+        isDisabled={!deviceId && recordingStatus !== "recording"}
         onRecordingChange={handleRecordingChange}
       />
+      {error && (
+        <p role="alert" className="absolute bottom-full right-0 mb-3 w-64 rounded-button border border-red-200 bg-red-50 p-3 text-sm text-red-700 wrap-anywhere">
+          {error}
+        </p>
+      )}
     </div>
   );
 }
