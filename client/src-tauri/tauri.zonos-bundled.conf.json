@@ -6,15 +6,15 @@
   "bundle": {
     "resources": {
       "../../LICENSE": "LICENSE.txt",
+      "runtimes/openssl/libcrypto-4-x64.dll": "libcrypto-4-x64.dll",
+      "runtimes/openssl/libssl-4-x64.dll": "libssl-4-x64.dll",
       "binaries/*.dll": "binaries/",
-      "runtimes/zonos3/zonos3-windows-x64-cuda.zip": "runtimes/zonos3/zonos3-windows-x64-cuda.zip",
-      "runtimes/zonos3/licenses/": "runtimes/zonos3/licenses/",
-      "runtimes/zonos3/sources/": "runtimes/zonos3/sources/",
       "../public/third-party-licenses/": "licenses/"
     },
     "windows": {
       "nsis": {
-        "compression": "zlib"
+        "compression": "zlib",
+        "installerHooks": "windows/hooks.nsh"
       }
     }
   }

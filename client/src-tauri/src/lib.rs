@@ -8,7 +8,7 @@ mod zonos_server;
 #[cfg(windows)]
 mod windows_job;
 
-use std::sync::Mutex;
+use std::{net::TcpListener, sync::Mutex};
 
 use tauri::{Manager, State};
 use tauri_plugin_shell::ShellExt;
@@ -19,7 +19,27 @@ use windows_job::JobChild as CommandChild;
 use tauri_plugin_shell::process::CommandChild;
 
 struct ServerState {
-    child: Mutex<Option<CommandChild>>,
+    child: Mutex<Option<TranslationServer>>,
+}
+
+struct TranslationServer {
+    child: CommandChild,
+    port: u16,
+}
+
+fn reserve_loopback_port(preferred: u16) -> std::io::Result<TcpListener> {
+    TcpListener::bind(("127.0.0.1", preferred))
+        .or_else(|_| TcpListener::bind(("127.0.0.1", 0)))
+}
+
+#[cfg(test)]
+#[test]
+fn uses_another_loopback_port_when_the_preferred_port_is_busy() {
+    let occupied = reserve_loopback_port(0).unwrap();
+    let occupied_port = occupied.local_addr().unwrap().port();
+    let available = reserve_loopback_port(occupied_port).unwrap();
+    assert!(available.local_addr().unwrap().ip().is_loopback());
+    assert_ne!(available.local_addr().unwrap().port(), occupied_port);
 }
 
 #[tauri::command]
@@ -38,8 +58,8 @@ fn start_translation_server(app: &tauri::AppHandle, state: &ServerState, model_i
         .map_err(|e| e.to_string())?;
 
     #[cfg(windows)]
-    if let Some(child) = server.as_ref() {
-        if child.try_wait().map_err(|error| error.to_string())?.is_some() {
+    if let Some(running) = server.as_ref() {
+        if running.child.try_wait().map_err(|error| error.to_string())?.is_some() {
             *server = None;
         }
     }
@@ -77,6 +97,8 @@ fn start_translation_server(app: &tauri::AppHandle, state: &ServerState, model_i
     let new_path = std::env::join_paths(paths)
         .map_err(|e| e.to_string())?;
 
+    let listener = reserve_loopback_port(8080).map_err(|error| error.to_string())?;
+    let port = listener.local_addr().map_err(|error| error.to_string())?.port();
     let command = app
         .shell()
         .sidecar("llama-server")
@@ -92,7 +114,7 @@ fn start_translation_server(app: &tauri::AppHandle, state: &ServerState, model_i
             "--host",
             "127.0.0.1",
             "--port",
-            "8080",
+            &port.to_string(),
             "--alias",
             "plamo-3-translate",
             "-c",
@@ -105,15 +127,17 @@ fn start_translation_server(app: &tauri::AppHandle, state: &ServerState, model_i
         let log_dir = app.path().app_local_data_dir().map_err(|error| error.to_string())?.join("logs");
         std::fs::create_dir_all(&log_dir).map_err(|error| error.to_string())?;
         let log = std::fs::File::create(log_dir.join("llama-server.log")).map_err(|error| error.to_string())?;
+        drop(listener);
         let child = CommandChild::spawn(&command, log)
             .map_err(|error| format!("翻訳サーバーを起動できませんでした: {error}"))?;
-        *server = Some(child);
+        *server = Some(TranslationServer { child, port });
     }
 
     #[cfg(not(windows))]
     {
+        drop(listener);
         let (mut rx, child) = command.spawn().map_err(|error| format!("起動失敗: {error}"))?;
-        *server = Some(child);
+        *server = Some(TranslationServer { child, port });
         tauri::async_runtime::spawn(async move {
             while let Some(event) = rx.recv().await {
                 log::info!("llama-server: {:?}", event);
@@ -148,17 +172,17 @@ fn stop_translation_server(state: &ServerState) -> Result<(), String> {
     let mut server = state.child.lock().map_err(|error| error.to_string())?;
 
     #[cfg(windows)]
-    if let Some(child) = server.as_ref() {
-        if child.try_wait().map_err(|error| error.to_string())?.is_none() {
-            child.kill().map_err(|error| error.to_string())?;
+    if let Some(running) = server.as_ref() {
+        if running.child.try_wait().map_err(|error| error.to_string())?.is_none() {
+            running.child.kill().map_err(|error| error.to_string())?;
         }
-        child.wait().map_err(|error| error.to_string())?;
+        running.child.wait().map_err(|error| error.to_string())?;
         *server = None;
     }
 
     #[cfg(not(windows))]
-    if let Some(child) = server.take() {
-        child.kill().map_err(|error| error.to_string())?;
+    if let Some(running) = server.take() {
+        running.child.kill().map_err(|error| error.to_string())?;
     }
 
     Ok(())
@@ -172,21 +196,32 @@ fn get_last_model(
 }
 
 #[tauri::command]
-async fn check_server_health() -> bool {
-    let client = reqwest::Client::builder()
-        .timeout(std::time::Duration::from_secs(2))
-        .build();
+fn get_translation_server_url(state: State<'_, ServerState>) -> Result<String, String> {
+    let server = state.child.lock().map_err(|error| error.to_string())?;
+    let running = server.as_ref().ok_or("翻訳サーバーが起動していません。")?;
+    #[cfg(windows)]
+    if let Some(exit) = running.child.try_wait().map_err(|error| error.to_string())? {
+        return Err(format!("翻訳サーバーが終了しました（{exit}）。AppLocalData/logs/llama-server.log を確認してください。"));
+    }
+    Ok(format!("http://127.0.0.1:{}", running.port))
+}
 
-    let Ok(client) = client else {
-        return false;
-    };
+#[tauri::command]
+async fn check_server_health(state: State<'_, ServerState>) -> Result<bool, String> {
+    let base_url = get_translation_server_url(state)?;
+    let client = reqwest::Client::builder()
+        .no_proxy()
+        .redirect(reqwest::redirect::Policy::none())
+        .timeout(std::time::Duration::from_secs(2))
+        .build()
+        .map_err(|error| error.to_string())?;
 
     let response = client
-        .get("http://127.0.0.1:8080/health")
+        .get(format!("{base_url}/health"))
         .send()
         .await;
 
-    match response {
+    Ok(match response {
         Ok(response) if response.status().is_success() => {
             let body = response.json::<serde_json::Value>().await;
 
@@ -197,7 +232,7 @@ async fn check_server_health() -> bool {
             )
         }
         _ => false,
-    }
+    })
 }
 
 fn stop_local_servers(app: &tauri::AppHandle) {
@@ -237,6 +272,7 @@ pub fn run() {
             prepare_translation_server,
             stop_server,
             check_server_health,
+            get_translation_server_url,
             recorder::list_input_devices,
             recorder::warm_up_whisper,
             recorder::start_recording,

@@ -28,13 +28,14 @@ mod windows {
     use super::RUNTIME_FILES;
     use crate::model_manager::{DownloadVerification, download_file, report_download_progress};
     use serde::Deserialize;
-    use sha2::{Digest, Sha256};
     use std::{fs, io, path::Path, time::Duration};
     use tauri::{AppHandle, Manager};
 
     const MODEL_REVISION: &str = "2921b8821772b0bd10a04456863d21abf9d2f283";
-    const RELEASES_API: &str = "https://api.github.com/repos/LimeIvy/voice-translater/releases";
+    const RUNTIME_RELEASE_API: &str =
+        "https://api.github.com/repos/LimeIvy/peramo/releases/tags/zonos3-runtime-v1";
     const RUNTIME_ZIP: &str = "zonos3-windows-x64-cuda.zip";
+    const RUNTIME_NOTICES: &str = "THIRD_PARTY_NOTICES.txt";
     const MODELS: [(&str, u64, &str); 3] = [
         (
             "backbone-ptq.gguf",
@@ -56,14 +57,13 @@ mod windows {
 
     #[derive(Deserialize)]
     struct Release {
-        draft: bool,
-        prerelease: bool,
         assets: Vec<ReleaseAsset>,
     }
 
     #[derive(Deserialize)]
     struct ReleaseAsset {
         name: String,
+        state: String,
         size: u64,
         digest: Option<String>,
         browser_download_url: String,
@@ -74,24 +74,29 @@ mod windows {
         client: &reqwest::Client,
         archive: &Path,
     ) -> Result<(), String> {
-        let releases: Vec<Release> = client
-            .get(RELEASES_API)
+        let response = client
+            .get(RUNTIME_RELEASE_API)
+            .header("Accept", "application/vnd.github+json")
             .timeout(Duration::from_secs(20))
             .send()
             .await
-            .map_err(|error| error.to_string())?
+            .map_err(|error| error.to_string())?;
+        let unavailable = "ZONOS3-MiniのWindows用ランタイムがまだ公開されていません。";
+        if response.status() == reqwest::StatusCode::NOT_FOUND {
+            return Err(unavailable.into());
+        }
+        let release: Release = response
             .error_for_status()
             .map_err(|error| error.to_string())?
             .json()
             .await
             .map_err(|error| error.to_string())?;
 
-        let asset = releases
+        let asset = release
+            .assets
             .into_iter()
-            .filter(|release| !release.draft && !release.prerelease)
-            .flat_map(|release| release.assets)
-            .find(|asset| asset.name == RUNTIME_ZIP)
-            .ok_or("ZONOS3-MiniのWindows用ランタイムがまだ公開されていません。")?;
+            .find(|asset| asset.name == RUNTIME_ZIP && asset.state == "uploaded" && asset.size > 0)
+            .ok_or(unavailable)?;
         let sha256 = asset
             .digest
             .as_deref()
@@ -123,39 +128,12 @@ mod windows {
         })
     }
 
-    fn file_sha256(path: &Path) -> io::Result<String> {
-        let mut file = fs::File::open(path)?;
-        let mut hash = Sha256::new();
-        io::copy(&mut file, &mut hash)?;
-        Ok(format!("{:x}", hash.finalize()))
-    }
-
-    fn install_bundled_runtime(archive: &Path, runtime: &Path) -> Result<(), String> {
-        let manifest = archive.with_file_name("sources").join("ffmpeg.sha256");
-        let digest = fs::read_to_string(manifest)
-            .map_err(|error| format!("同梱FFmpegのチェックサムを読み込めませんでした。 {error}"))?;
-        let expected = digest.trim().to_ascii_lowercase();
-        if expected.len() != 64 || !expected.bytes().all(|value| value.is_ascii_hexdigit()) {
-            return Err("同梱FFmpegのチェックサムが無効です。".into());
-        }
-        if !runtime_is_installed(runtime) {
-            return unpack_runtime(archive, runtime, &RUNTIME_FILES, Some(&expected));
-        }
-        if file_sha256(&runtime.join("ffmpeg.exe")).is_ok_and(|actual| actual == expected) {
-            return Ok(());
-        }
-        unpack_runtime(archive, runtime, &["ffmpeg.exe"], Some(&expected))
-    }
-
-    fn unpack_runtime(
-        archive: &Path,
-        runtime: &Path,
-        files: &[&str],
-        expected_ffmpeg: Option<&str>,
-    ) -> Result<(), String> {
+    fn unpack_runtime(archive: &Path, runtime: &Path) -> Result<(), String> {
         let file = fs::File::open(archive).map_err(|error| error.to_string())?;
         let mut zip = zip::ZipArchive::new(file).map_err(|error| error.to_string())?;
         fs::create_dir_all(runtime).map_err(|error| error.to_string())?;
+        // Commit the notice before the binaries. A partial install must not look ready.
+        let files = [RUNTIME_NOTICES].into_iter().chain(RUNTIME_FILES);
 
         let result = (|| {
             let prefix = if zip.index_for_name("zonos3-server.exe").is_some() {
@@ -163,7 +141,7 @@ mod windows {
             } else {
                 "zonos3-windows-x64-cuda/"
             };
-            for &name in files {
+            for name in files.clone() {
                 let mut entry = zip
                     .by_name(&format!("{prefix}{name}"))
                     .map_err(|error| format!("ZONOS3ランタイムに {name} がありません: {error}"))?;
@@ -173,15 +151,8 @@ mod windows {
                 let staging = runtime.join(format!("{name}.installing"));
                 let mut output = fs::File::create(&staging).map_err(|error| error.to_string())?;
                 io::copy(&mut entry, &mut output).map_err(|error| error.to_string())?;
-                drop(output);
-                if name == "ffmpeg.exe"
-                    && let Some(expected) = expected_ffmpeg
-                    && file_sha256(&staging).map_err(|error| error.to_string())? != expected
-                {
-                    return Err("同梱FFmpegとチェックサムが一致しません。".into());
-                }
             }
-            for name in files {
+            for name in files.clone() {
                 fs::rename(
                     runtime.join(format!("{name}.installing")),
                     runtime.join(name),
@@ -217,26 +188,14 @@ mod windows {
             .build()
             .map_err(|error| error.to_string())?;
 
-        let bundled = app
-            .path()
-            .resource_dir()
-            .ok()
-            .map(|path| path.join("runtimes/zonos3").join(RUNTIME_ZIP))
-            .filter(|path| path.is_file());
-        if let Some(archive) = bundled {
-            tauri::async_runtime::spawn_blocking(move || {
-                install_bundled_runtime(&archive, &runtime)
-            })
-            .await
-            .map_err(|error| error.to_string())??;
-        } else if !runtime_is_installed(&runtime) {
+        if !runtime_is_installed(&runtime) {
             tokio::fs::create_dir_all(&runtimes)
                 .await
                 .map_err(|error| error.to_string())?;
             let archive = runtimes.join(RUNTIME_ZIP);
             download_runtime(&app, &client, &archive).await?;
             let unpacked = tauri::async_runtime::spawn_blocking(move || {
-                let result = unpack_runtime(&archive, &runtime, &RUNTIME_FILES, None);
+                let result = unpack_runtime(&archive, &runtime);
                 let _ = fs::remove_file(archive);
                 result
             })
@@ -278,9 +237,7 @@ mod windows {
 
     #[cfg(test)]
     mod tests {
-        use super::{
-            RUNTIME_FILES, RUNTIME_ZIP, file_sha256, fs, install_bundled_runtime, unpack_runtime,
-        };
+        use super::{RUNTIME_FILES, RUNTIME_NOTICES, RUNTIME_ZIP, fs, unpack_runtime};
         use std::{
             io::Write,
             time::{SystemTime, UNIX_EPOCH},
@@ -300,9 +257,13 @@ mod windows {
             fs::create_dir(&root).unwrap();
             let archive = root.join(RUNTIME_ZIP);
             let runtime = root.join("runtime");
-            let write_archive = |files: &[&str]| {
+            let write_archive = |files: &[&str], with_notices: bool| {
                 let mut zip = ZipWriter::new(fs::File::create(&archive).unwrap());
-                for name in files {
+                for name in files
+                    .iter()
+                    .copied()
+                    .chain(with_notices.then_some(RUNTIME_NOTICES))
+                {
                     zip.start_file(
                         format!("zonos3-windows-x64-cuda/{name}"),
                         SimpleFileOptions::default(),
@@ -316,33 +277,20 @@ mod windows {
                 zip.finish().unwrap();
             };
 
-            write_archive(&RUNTIME_FILES[..2]);
-            assert!(unpack_runtime(&archive, &runtime, &RUNTIME_FILES, None).is_err());
+            write_archive(&RUNTIME_FILES[..2], true);
+            assert!(unpack_runtime(&archive, &runtime).is_err());
             assert_eq!(fs::read_dir(&runtime).unwrap().count(), 0);
 
-            write_archive(&RUNTIME_FILES);
-            unpack_runtime(&archive, &runtime, &RUNTIME_FILES, None).unwrap();
-            for name in RUNTIME_FILES {
+            write_archive(&RUNTIME_FILES, false);
+            assert!(unpack_runtime(&archive, &runtime).is_err());
+            assert_eq!(fs::read_dir(&runtime).unwrap().count(), 0);
+
+            write_archive(&RUNTIME_FILES, true);
+            unpack_runtime(&archive, &runtime).unwrap();
+            for name in RUNTIME_FILES.into_iter().chain([RUNTIME_NOTICES]) {
                 assert_eq!(fs::read(runtime.join(name)).unwrap(), name.as_bytes());
             }
             assert!(!root.join("unrelated.txt").exists());
-
-            let ffmpeg = runtime.join("ffmpeg.exe");
-            let checked_digest = file_sha256(&ffmpeg).unwrap();
-            let sources = root.join("sources");
-            fs::create_dir(&sources).unwrap();
-            fs::write(&ffmpeg, "previous FFmpeg").unwrap();
-            fs::write(runtime.join("ggml.dll"), "existing GGML").unwrap();
-            fs::write(sources.join("ffmpeg.sha256"), "0".repeat(64)).unwrap();
-            assert!(install_bundled_runtime(&archive, &runtime).is_err());
-            assert_eq!(fs::read(&ffmpeg).unwrap(), b"previous FFmpeg");
-            fs::write(sources.join("ffmpeg.sha256"), checked_digest).unwrap();
-            install_bundled_runtime(&archive, &runtime).unwrap();
-            assert_eq!(fs::read(&ffmpeg).unwrap(), b"ffmpeg.exe");
-            assert_eq!(
-                fs::read(runtime.join("ggml.dll")).unwrap(),
-                b"existing GGML"
-            );
             fs::remove_dir_all(root).unwrap();
         }
     }

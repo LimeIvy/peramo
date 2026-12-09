@@ -6,7 +6,7 @@ import { FaGithub } from "react-icons/fa";
 import AppButton from "@/common/components/ui/button";
 import type { UiLocale } from "@/common/stores/uiLocaleStore";
 
-const licensesUrl = "https://github.com/LimeIvy/voice-translater/blob/main/THIRD_PARTY_NOTICES.md";
+const licensesUrl = "https://github.com/LimeIvy/peramo/blob/main/THIRD_PARTY_NOTICES.md";
 
 const labels = {
   ja: {

@@ -2,11 +2,11 @@
 
 Peramoは、マイクで話した内容を文字起こしし、指定した言語に翻訳するWindows向けデスクトップアプリです。翻訳結果を読み上げることもできます。無料での配布を予定しています。
 
-[Windows版の配布ページ](https://github.com/LimeIvy/voice-translater/releases) · [第三者ライセンス](THIRD_PARTY_NOTICES.md) · [不具合・機能提案](https://github.com/LimeIvy/voice-translater/issues)
+[Windows版の配布ページ](https://github.com/LimeIvy/peramo/releases) · [第三者ライセンス](THIRD_PARTY_NOTICES.md) · [不具合・機能提案](https://github.com/LimeIvy/peramo/issues)
 
 ## Windowsで使う
 
-1. [Releases](https://github.com/LimeIvy/voice-translater/releases) にWindows x64向けの `*_x64-setup.exe` が公開されている場合は、ダウンロードして実行します。
+1. [Releases](https://github.com/LimeIvy/peramo/releases) にWindows x64向けの `*_x64-setup.exe` が公開されている場合は、ダウンロードして実行します。
 2. 最初のセットアップで、案内に沿ってモデルをダウンロードします。初回ダウンロードにはネット接続とモデルを保存するための空き容量が必要です。
 3. **設定 → デバイス**で使うマイクを選び、**会話**で話す言語と翻訳先の言語を選びます。
 
@@ -14,14 +14,14 @@ Peramoは、マイクで話した内容を文字起こしし、指定した言�
 
 | 読み上げ方式 | 処理する場所と利用条件 |
 | --- | --- |
-| ZONOS3-Mini | PC上で処理します。対応するNVIDIA GPUとドライバーが必要です。自分の声で読み上げる場合は、**声を生成**から音声プロファイルを登録します。 |
+| ZONOS3-Mini | PC上で処理します。対応するNVIDIA GPUとドライバーが必要です。初回はGitHub Releasesからランタイムを、Hugging Faceからモデルを取得します。自分の声で読み上げる場合は、**声を生成**から音声プロファイルを登録します。 |
 | CosyVoice 3 | 読み上げ対象のテキストを設定されたTTSサーバーに送ります。利用するには、接続先で対応するAPIが稼働している必要があります。 |
 
 インストール済みのバージョンや関連文書は、**設定 → 全般 → アプリ情報**で確認できます。配布先が設定されたビルドでは、**設定 → 全般 → アプリの更新**から更新を確認できます。
 
 ### Windowsランタイム
 
-Windows版はMicrosoft Edge WebView2を使います。インストーラーは、必要に応じてWebView2のセットアップをMicrosoftから取得します。翻訳などのネイティブ処理にはVisual C++ランタイムが必要です。現在の翻訳用 `llama-server` はOpenSSL 4のDLLにも依存しており、DLLの準備が必要な環境があります。 [WebView2の配布仕様](https://learn.microsoft.com/ja-jp/microsoft-edge/webview2/concepts/distribution) · [Visual C++再頒布可能パッケージ](https://learn.microsoft.com/ja-jp/cpp/windows/latest-supported-vc-redist)
+Windows版はMicrosoft Edge WebView2とVisual C++ x64ランタイムを使います。セットアップ時に不足しているランタイムをMicrosoftから取得します。Visual C++の導入が必要な場合は、Windowsの管理者確認を承認してください。翻訳用のOpenSSL 4のDLLはインストーラーに含まれます。 [WebView2の配布仕様](https://learn.microsoft.com/ja-jp/microsoft-edge/webview2/concepts/distribution) · [Visual C++再頒布可能パッケージ](https://learn.microsoft.com/ja-jp/cpp/windows/latest-supported-vc-redist)
 
 ## 開発する
 
@@ -39,15 +39,24 @@ UIだけを確認する場合は `client/` で `npm run dev` を実行します�
 
 ### Windows用インストーラーを作る
 
-ZONOS3のWindows x64版ランタイムを準備します。準備スクリプトには、ビルド済みランタイムを `servers/ggml/dist/zonos3-windows-x64-cuda/` に配置したZONOS3リポジトリと、CUDA Toolkit 13.5、MSYS2のBash・GNU Make・diffutils、Visual Studioのx64 C++ビルドツールを用意します。以下の `C:\path\to\ZONOS3-Mini` は、手元の配置先に置き換えてください。 [ランタイム準備スクリプト](client/scripts/prepare-windows-runtime.ps1)
+```powershell
+# client/ で実行
+npm run bundle:windows
+```
+
+OpenSSLのファイルが未準備の場合は、ビルド環境の7-Zipを使って公式MSIからDLLとライセンスを取り出します。インストーラーは `client/src-tauri/target/release/bundle/nsis/` に生成されます。 [Windows配布設定](client/src-tauri/tauri.zonos-bundled.conf.json)
+
+### ZONOS3ランタイムをGitHub Releasesに置く
+
+Windows x64 CUDA版の配布用ファイルを作ります。既に `client/src-tauri/runtimes/zonos3/` にZIPとライセンス、ソースが揃っている場合は、最後のコマンドだけ実行します。新しく準備する場合は、ビルド済みランタイムを `servers/ggml/dist/zonos3-windows-x64-cuda/` に配置したZONOS3リポジトリ、CUDA Toolkit 13.5、MSYS2のBash・GNU Make・diffutils、Visual Studioのx64 C++ビルドツールを用意します。
 
 ```powershell
 # client/ で実行
 powershell -NoProfile -ExecutionPolicy Bypass -File scripts/prepare-windows-runtime.ps1 -ZonosRepository 'C:\path\to\ZONOS3-Mini'
-npm run bundle:windows
+powershell -NoProfile -ExecutionPolicy Bypass -File scripts/package-zonos-release.ps1
 ```
 
-準備スクリプトはFFmpegの実行ファイルと対応ソースを揃えます。バンドル時にはそれぞれのハッシュを検証し、第三者ライセンス文書を生成して同梱します。インストーラーは `client/src-tauri/target/release/bundle/nsis/` に生成されます。 [Windows配布設定](client/src-tauri/tauri.zonos-bundled.conf.json)
+`client/src-tauri/target/release/bundle/zonos3-runtime-v1/zonos3-windows-x64-cuda.zip` を、`LimeIvy/peramo` のタグ **`zonos3-runtime-v1`** の公開Releaseに添付します。Pre-releaseとして公開しても取得できます。Release本文にはPeramoのローカル読み上げ用ランタイムであることと、ZIP内の `THIRD_PARTY_NOTICES.txt` と `sources/` の場所を記載します。 [再配布条件と対応ソース](THIRD_PARTY_NOTICES.md#zonos3ランタイムの別配布)
 
 ## ライセンス
 

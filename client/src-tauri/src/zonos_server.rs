@@ -7,7 +7,6 @@ use std::{
 #[cfg(windows)]
 use std::{
     fs::{self, File},
-    net::TcpListener,
     path::PathBuf,
     process::Command,
 };
@@ -24,7 +23,6 @@ use tauri::{AppHandle, Manager};
 const HOST: &str = "127.0.0.1";
 #[cfg(windows)]
 const PORT: u16 = 1919;
-const BASE_URL: &str = "http://127.0.0.1:1919";
 const STARTUP_TIMEOUT: Duration = Duration::from_secs(60);
 const LOG_HINT: &str = "AppLocalData/logs/zonos3.log を確認してください。";
 
@@ -43,6 +41,7 @@ struct ProcessState {
 
 struct RunningProcess {
     child: Child,
+    port: u16,
     started_at: Instant,
 }
 
@@ -53,7 +52,7 @@ pub enum ZonosStatus {
     Starting,
     Ready {
         #[serde(rename = "baseUrl")]
-        base_url: &'static str,
+        base_url: String,
         generation: u64,
     },
     Failed {
@@ -84,11 +83,12 @@ impl ZonosServer {
             return Ok(());
         }
 
-        let child = spawn_server(data_dir)?;
+        let (child, port) = spawn_server(data_dir)?;
         state.generation += 1;
         state.last_exit = None;
         state.child = Some(RunningProcess {
             child,
+            port,
             started_at: Instant::now(),
         });
         Ok(())
@@ -115,17 +115,18 @@ impl ZonosServer {
     }
 
     async fn status(&self) -> Result<ZonosStatus, String> {
-        let generation = {
+        let (generation, port) = {
             let mut state = self.lock()?;
             state.check_child()?;
-            if state.child.is_none() {
+            let Some(process) = state.child.as_ref() else {
                 return Ok(state.inactive_status());
-            }
-            state.generation
+            };
+            (state.generation, process.port)
         };
 
         // HTTP待ちの間に停止ボタンが押せるよう、ロックを解放してから通信する。
-        let probe = probe_capabilities().await;
+        let base_url = format!("http://127.0.0.1:{port}");
+        let probe = probe_capabilities(&base_url).await;
 
         let mut state = self.lock()?;
         state.check_child()?;
@@ -139,7 +140,7 @@ impl ZonosServer {
 
         match probe {
             Ok(true) => Ok(ZonosStatus::Ready {
-                base_url: BASE_URL,
+                base_url,
                 generation,
             }),
             Ok(false) => Ok(ZonosStatus::Failed {
@@ -193,7 +194,7 @@ fn required_file(path: PathBuf) -> Result<PathBuf, String> {
 }
 
 #[cfg(windows)]
-fn spawn_server(data_dir: &Path) -> Result<Child, String> {
+fn spawn_server(data_dir: &Path) -> Result<(Child, u16), String> {
     if !cfg!(target_arch = "x86_64") {
         return Err("このZONOS3ランタイムはWindows x64用です。".into());
     }
@@ -210,9 +211,9 @@ fn spawn_server(data_dir: &Path) -> Result<Child, String> {
         required_file(runtime.join(name))?;
     }
 
-    // 起動前に、すでに使われているポートを検出する。
-    let port_check = TcpListener::bind((HOST, PORT))
-        .map_err(|error| format!("ZONOS3用のポート {PORT} を使用できません: {error}"))?;
+    let listener = crate::reserve_loopback_port(PORT)
+        .map_err(|error| format!("ZONOS3用のポートを確保できません: {error}"))?;
+    let port = listener.local_addr().map_err(|error| error.to_string())?.port();
 
     let log_dir = data_dir.join("logs");
     fs::create_dir_all(&log_dir)
@@ -234,23 +235,24 @@ fn spawn_server(data_dir: &Path) -> Result<Child, String> {
             "--host",
             HOST,
             "--port",
-            &PORT.to_string(),
+            &port.to_string(),
             "--gpu",
             "--batch",
             "2",
         ]);
 
-    drop(port_check);
+    drop(listener);
     Child::spawn(&command, log)
+        .map(|child| (child, port))
         .map_err(|error| format!("ZONOS3を起動できませんでした: {error}。{LOG_HINT}"))
 }
 
 #[cfg(not(windows))]
-fn spawn_server(_data_dir: &Path) -> Result<Child, String> {
+fn spawn_server(_data_dir: &Path) -> Result<(Child, u16), String> {
     Err("このZONOS3ランタイムはWindows x64用です。".into())
 }
 
-async fn probe_capabilities() -> Result<bool, reqwest::Error> {
+async fn probe_capabilities(base_url: &str) -> Result<bool, reqwest::Error> {
     let client = reqwest::Client::builder()
         .no_proxy()
         .redirect(reqwest::redirect::Policy::none())
@@ -258,7 +260,7 @@ async fn probe_capabilities() -> Result<bool, reqwest::Error> {
         .build()?;
 
     let capabilities = client
-        .get(format!("{BASE_URL}/v2/capabilities"))
+        .get(format!("{base_url}/v2/capabilities"))
         .send()
         .await?
         .error_for_status()?

@@ -1,3 +1,4 @@
+import { invoke, isTauri } from "@tauri-apps/api/core";
 import { getSpeechLanguage, type SpeechLanguageCode } from "@/common/data/speechLanguages";
 
 export type TranslateInput = {
@@ -12,10 +13,11 @@ type TranslationResponse = {
 };
 
 
-const apiUrl = "http://127.0.0.1:8080";
-
 export async function translateText({ text, targetLanguage }: TranslateInput) {
   const plamoLanguage = getSpeechLanguage(targetLanguage).plamo;
+  const apiUrl = isTauri()
+    ? await invoke<string>("get_translation_server_url")
+    : "http://127.0.0.1:8080";
   const response = await fetch(`${apiUrl}/v1/chat/completions`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },

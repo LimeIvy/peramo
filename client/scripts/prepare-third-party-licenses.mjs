@@ -139,6 +139,15 @@ app("installer.txt", "NSIS and Windows WebView2 components", readText(join(upstr
 
 const translation = group("translation", "llama.cpp");
 translation("llama-cpp.txt", "llama.cpp and embedded libraries", readText(join(upstream, "llama-cpp.txt")));
+const opensslLicense = join(client, "src-tauri", "runtimes", "openssl", "LICENSE.txt");
+if (existsSync(opensslLicense)) {
+  translation("openssl.txt", "OpenSSL 4.1.1", [
+    "OpenSSL 4.1.1. Copyright 1998–2026 The OpenSSL Authors. All rights reserved.",
+    "Source: https://github.com/openssl/openssl/releases/tag/openssl-4.1.1",
+    "Windows binaries: https://github.com/openssl/installer/releases/tag/publish/4.1.1-2",
+    readText(opensslLicense),
+  ].join("\n\n"));
+}
 
 const zonos = group("zonos", "ZONOS3-Mini and GGML");
 zonos("zonos3.txt", "ZONOS3-Mini, GGML and embedded libraries", readText(join(upstream, "zonos3.txt")));
