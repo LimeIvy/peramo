@@ -239,13 +239,11 @@ export default function ModelManager() {
       const { modelId, downloadedBytes, totalBytes } = event.payload;
 
       if (totalBytes && totalBytes > 0) {
-        setProgress({
-          modelId,
-          percent: Math.min(
-            100,
-            Math.round((downloadedBytes / totalBytes) * 100),
-          ),
-        });
+        setProgress((current) =>
+          current?.modelId === modelId
+            ? { modelId, percent: Math.min(100, Math.round((downloadedBytes / totalBytes) * 100)) }
+            : current,
+        );
       }
     });
 

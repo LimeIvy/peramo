@@ -1,12 +1,60 @@
 
 use futures_util::StreamExt;
 use serde::Serialize;
+use sha2::{Digest, Sha256};
 use std::path::{Path, PathBuf};
 use tauri::{AppHandle, Emitter, Manager};
 
 const REPO: &str = "pfnet/plamo-3-translate-0.8b-GGUF";
 const GGUF: &str = "plamo-3-translate-0.8b-Q4_K_M.gguf";
 const TEMPLATE: &str = "chat_template.jinja";
+const WHISPER_REPO: &str = "ggerganov/whisper.cpp";
+const WHISPER_REVISION: &str = "5359861c739e955e79d9a303bcbc70fb988958b1";
+static PLAMO_DOWNLOAD: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
+static WHISPER_DOWNLOAD: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
+
+#[derive(Clone, Copy)]
+struct DownloadVerification {
+    size_bytes: u64,
+    sha256: &'static str,
+}
+
+struct WhisperModel {
+    id: &'static str,
+    name: &'static str,
+    file_name: &'static str,
+    verification: DownloadVerification,
+}
+
+const WHISPER_MODELS: [WhisperModel; 3] = [
+    WhisperModel {
+        id: "whisper-small",
+        name: "Whisper Small",
+        file_name: "ggml-small.bin",
+        verification: DownloadVerification {
+            size_bytes: 487_601_967,
+            sha256: "1be3a9b2063867b937e64e2ec7483364a79917e157fa98c5d94b5c1fffea987b",
+        },
+    },
+    WhisperModel {
+        id: "whisper-medium",
+        name: "Whisper Medium",
+        file_name: "ggml-medium.bin",
+        verification: DownloadVerification {
+            size_bytes: 1_533_763_059,
+            sha256: "6c14d5adee5f86394037b4e4e8b59f1673b6cee10e3cf0b11bbdbee79c156208",
+        },
+    },
+    WhisperModel {
+        id: "whisper-large-v2",
+        name: "Whisper Large v2",
+        file_name: "ggml-large-v2.bin",
+        verification: DownloadVerification {
+            size_bytes: 3_094_623_691,
+            sha256: "9a423fe4d40c82774b6af34115b8b935f34152246eb19e80e376071d3f999487",
+        },
+    },
+];
 
 #[derive(Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -75,13 +123,34 @@ pub fn list_models(
     }])
 }
 
+#[tauri::command]
+pub fn list_whisper_models(app: AppHandle) -> Result<Vec<ModelInfo>, String> {
+    let dir = model_dir(&app, "whisper")?;
+
+    Ok(WHISPER_MODELS
+        .iter()
+        .map(|model| whisper_model_info(&dir, model))
+        .collect())
+}
+
+fn whisper_model_info(dir: &Path, model: &WhisperModel) -> ModelInfo {
+    let downloaded = std::fs::metadata(dir.join(model.file_name))
+        .is_ok_and(|file| file.is_file() && file.len() == model.verification.size_bytes);
+
+    ModelInfo {
+        id: model.id.into(),
+        name: model.name.into(),
+        downloaded,
+        size_bytes: Some(model.verification.size_bytes),
+    }
+}
+
 async fn download_file(
-    app: &AppHandle,
     client: &reqwest::Client,
-    model_id: &str,
     url: &str,
     destination: &Path,
-    report_progress: bool,
+    verification: Option<DownloadVerification>,
+    mut report_progress: impl FnMut(u64, Option<u64>),
 ) -> Result<(), String> {
     use tokio::io::AsyncWriteExt;
 
@@ -93,49 +162,101 @@ async fn download_file(
         .error_for_status()
         .map_err(|e| e.to_string())?;
 
+    let expected_size = verification.map(|expected| expected.size_bytes);
     let total = response.content_length();
+    if let (Some(expected), Some(actual)) = (expected_size, total) {
+        if expected != actual {
+            return Err("ダウンロードサイズが配布元の情報と一致しません。".into());
+        }
+    }
+    let total = expected_size.or(total);
     let temp = destination.with_extension("part");
 
     let mut file = tokio::fs::File::create(&temp)
         .await
         .map_err(|e| e.to_string())?;
 
-    let mut stream = response.bytes_stream();
-    let mut downloaded = 0u64;
+    let result = async {
+        let mut stream = response.bytes_stream();
+        let mut downloaded = 0u64;
+        let mut checksum = verification.map(|expected| (expected.sha256, Sha256::new()));
 
-    while let Some(chunk) = stream.next().await {
-        let chunk = chunk.map_err(|e| e.to_string())?;
-
-        file.write_all(&chunk)
-            .await
-            .map_err(|e| e.to_string())?;
-
-        downloaded += chunk.len() as u64;
-
-        if report_progress {
-            let _ = app.emit(
-                "model-download-progress",
-                DownloadProgress {
-                    model_id: model_id.into(),
-                    downloaded_bytes: downloaded,
-                    total_bytes: total,
-                },
-            );
+        while let Some(chunk) = stream.next().await {
+            let chunk = chunk.map_err(|e| e.to_string())?;
+            downloaded += chunk.len() as u64;
+            if total.is_some_and(|size| downloaded > size) {
+                return Err("ダウンロードサイズが予定サイズを超えています。".into());
+            }
+            file.write_all(&chunk).await.map_err(|e| e.to_string())?;
+            if let Some((_, hasher)) = checksum.as_mut() {
+                hasher.update(&chunk);
+            }
+            report_progress(downloaded, total);
         }
+
+        if downloaded == 0 || total.is_some_and(|size| downloaded != size) {
+            return Err("ダウンロードが不完全です。".into());
+        }
+
+        if let Some((expected, hasher)) = checksum {
+            if format!("{:x}", hasher.finalize()) != expected {
+                return Err("ダウンロードしたファイルのSHA-256が一致しません。".into());
+            }
+        }
+
+        file.flush().await.map_err(|e| e.to_string())?;
+        drop(file);
+        tokio::fs::rename(&temp, destination)
+            .await
+            .map_err(|e| e.to_string())
+    }
+    .await;
+
+    if result.is_err() {
+        let _ = tokio::fs::remove_file(&temp).await;
+    }
+    result
+}
+
+fn report_download_progress(
+    app: &AppHandle,
+    model_id: &str,
+    downloaded_bytes: u64,
+    total_bytes: Option<u64>,
+) {
+    let _ = app.emit(
+        "model-download-progress",
+        DownloadProgress {
+            model_id: model_id.into(),
+            downloaded_bytes,
+            total_bytes,
+        },
+    );
+}
+
+async fn download_whisper_model(app: &AppHandle, model: &WhisperModel) -> Result<(), String> {
+    let _download = WHISPER_DOWNLOAD.lock().await;
+    let dir = model_dir(app, "whisper")?;
+    if whisper_model_info(&dir, model).downloaded {
+        return Ok(());
     }
 
-    file.flush().await.map_err(|e| e.to_string())?;
-    drop(file);
-
-    if downloaded == 0 || total.is_some_and(|n| n != downloaded) {
-        return Err("ダウンロードが不完全です".into());
-    }
-
-    tokio::fs::rename(&temp, destination)
+    tokio::fs::create_dir_all(&dir)
         .await
         .map_err(|e| e.to_string())?;
-
-    Ok(())
+    let client = reqwest::Client::builder().build().map_err(|e| e.to_string())?;
+    let url = format!(
+        "https://huggingface.co/{WHISPER_REPO}/resolve/{WHISPER_REVISION}/{}",
+        model.file_name
+    );
+    download_file(
+        &client,
+        &url,
+        &dir.join(model.file_name),
+        Some(model.verification),
+        |downloaded, total| report_download_progress(app, model.id, downloaded, total),
+    )
+    .await
 }
 
 #[tauri::command]
@@ -143,7 +264,12 @@ pub async fn download_model(
     app: AppHandle,
     model_id: String,
 ) -> Result<(), String> {
+    if let Some(model) = WHISPER_MODELS.iter().find(|model| model.id == model_id) {
+        return download_whisper_model(&app, model).await;
+    }
+
     let (gguf, template) = model_files(&app, &model_id)?;
+    let _download = PLAMO_DOWNLOAD.lock().await;
 
     let dir = model_dir(&app, &model_id)?;
 
@@ -160,9 +286,10 @@ pub async fn download_model(
             "https://huggingface.co/{REPO}/resolve/main/{GGUF}"
         );
 
-        download_file(
-            &app, &client, &model_id, &url, &gguf, true,
-        ).await?;
+        download_file(&client, &url, &gguf, None, |downloaded, total| {
+            report_download_progress(&app, &model_id, downloaded, total);
+        })
+        .await?;
     }
 
     if !template.is_file() {
@@ -170,9 +297,7 @@ pub async fn download_model(
             "https://huggingface.co/{REPO}/resolve/main/{TEMPLATE}"
         );
 
-        download_file(
-            &app, &client, &model_id, &url, &template, false,
-        ).await?;
+        download_file(&client, &url, &template, None, |_, _| {}).await?;
     }
 
     Ok(())
@@ -187,6 +312,7 @@ pub async fn delete_model(
 
     // 未対応IDの削除を防止
     model_files(&app, &model_id)?;
+    let _download = PLAMO_DOWNLOAD.lock().await;
 
     if dir.exists() {
         tokio::fs::remove_dir_all(dir)
@@ -245,4 +371,99 @@ pub fn load_last_model(
     }
 
     Ok(Some(model_id))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{DownloadVerification, WHISPER_MODELS, download_file, whisper_model_info};
+    use std::{
+        io::{BufRead, BufReader, Write},
+        net::TcpListener,
+        path::Path,
+        time::{SystemTime, UNIX_EPOCH},
+    };
+
+    #[test]
+    fn whisper_model_info_includes_size_before_download() {
+        let dir = Path::new(env!("CARGO_MANIFEST_DIR"));
+        let info: Vec<_> = WHISPER_MODELS
+            .iter()
+            .map(|model| whisper_model_info(dir, model))
+            .collect();
+
+        assert_eq!(
+            info.iter()
+                .map(|model| (model.id.as_str(), model.size_bytes, model.downloaded))
+                .collect::<Vec<_>>(),
+            [
+                ("whisper-small", Some(487_601_967), false),
+                ("whisper-medium", Some(1_533_763_059), false),
+                ("whisper-large-v2", Some(3_094_623_691), false),
+            ],
+        );
+    }
+
+    #[test]
+    fn verified_downloads_only_publish_the_expected_contents() {
+        let dir = std::env::temp_dir().join(format!(
+            "peramo-model-download-{}-{}",
+            std::process::id(),
+            SystemTime::now().duration_since(UNIX_EPOCH).unwrap().as_nanos()
+        ));
+        std::fs::create_dir(&dir).unwrap();
+
+        let destination = dir.join("model.bin");
+        let verification = DownloadVerification {
+            size_bytes: 3,
+            sha256: "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad",
+        };
+
+        for (body, expected) in [
+            (&b"xyz"[..], Err("SHA-256")),
+            (&b"ab"[..], Err("サイズ")),
+            (&b"abc"[..], Ok(())),
+        ] {
+            let server = TcpListener::bind("127.0.0.1:0").unwrap();
+            let url = format!("http://{}", server.local_addr().unwrap());
+            let handle = std::thread::spawn(move || {
+                let (mut stream, _) = server.accept().unwrap();
+                let mut request = BufReader::new(&mut stream);
+                let mut line = String::new();
+                while request.read_line(&mut line).unwrap() > 0 && line != "\r\n" {
+                    line.clear();
+                }
+                write!(
+                    stream,
+                    "HTTP/1.1 200 OK\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
+                    body.len()
+                )
+                .unwrap();
+                stream.write_all(body).unwrap();
+            });
+
+            let result = tauri::async_runtime::block_on(download_file(
+                &reqwest::Client::new(),
+                &url,
+                &destination,
+                Some(verification),
+                |_, _| {},
+            ));
+            handle.join().unwrap();
+
+            assert!(!destination.with_extension("part").exists());
+            match expected {
+                Ok(()) => {
+                    result.unwrap();
+                    assert_eq!(std::fs::read(&destination).unwrap(), b"abc");
+                }
+                Err(message) => {
+                    assert!(result.unwrap_err().contains(message));
+                    assert!(!destination.exists());
+                }
+            }
+        }
+
+        std::fs::remove_file(destination).unwrap();
+        std::fs::remove_dir(dir).unwrap();
+    }
 }

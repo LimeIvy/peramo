@@ -196,6 +196,7 @@ pub fn run() {
         .manage(zonos_server::ZonosServer::default())
         .invoke_handler(tauri::generate_handler![
             model_manager::list_models,
+            model_manager::list_whisper_models,
             model_manager::download_model,
             model_manager::delete_model,
             get_last_model,
