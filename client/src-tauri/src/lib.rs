@@ -1,6 +1,7 @@
 
 mod model_manager;
 mod recorder;
+mod voice_profiles;
 mod zonos_server;
 #[cfg(windows)]
 mod windows_job;
@@ -206,6 +207,16 @@ pub fn run() {
             recorder::list_input_devices,
             recorder::start_recording,
             recorder::stop_recording,
+            recorder::voice_capture::start_voice_capture,
+            recorder::voice_capture::mark_voice_prompt,
+            recorder::voice_capture::get_voice_capture_status,
+            recorder::voice_capture::finish_voice_capture,
+            recorder::voice_capture::cancel_voice_capture,
+            voice_profiles::save_voice_profile,
+            voice_profiles::load_selected_voice_profile,
+            voice_profiles::list_voice_profiles,
+            voice_profiles::select_voice_profile,
+            voice_profiles::delete_voice_profile,
             zonos_server::start_zonos_server,
             zonos_server::stop_zonos_server,
             zonos_server::get_zonos_server_status,

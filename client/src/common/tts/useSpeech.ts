@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import type { SpeechLanguageCode } from "@/common/data/speechLanguages";
 import { getSpeechCacheKey, requestSpeech, type SpeechRequest } from "./ttsApi";
 import { useTtsStore } from "./ttsStore";
-import { getDevZonosSpeaker } from "./zonosServer";
+import { getZonosSpeaker } from "./zonosServer";
 
 const speechCache = new Map<string, Blob>();
 
@@ -56,7 +56,7 @@ export function useSpeech(language?: SpeechLanguageCode) {
       let request: SpeechRequest;
       if (provider === "zonos3") {
         if (!language) throw new Error("翻訳先の言語を取得できませんでした。");
-        const speaker = await getDevZonosSpeaker(signal);
+        const speaker = await getZonosSpeaker(signal);
         request = { provider, text, language, speaker };
       } else {
         request = { provider, text, language };

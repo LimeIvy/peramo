@@ -13,6 +13,8 @@ use whisper_rs::{
     WhisperContextParameters,
 };
 
+pub(crate) mod voice_capture;
+
 #[derive(Default)]
 pub struct RecorderState {
     recording: Mutex<Option<Recording>>,
@@ -20,10 +22,27 @@ pub struct RecorderState {
 
 struct Recording {
     _stream: cpal::Stream,
-    samples: Arc<Mutex<Vec<f32>>>,
+    samples: Arc<Mutex<CaptureSamples>>,
     sample_rate: u32,
     channels: u16,
-    model_path: PathBuf,
+    purpose: RecordingPurpose,
+}
+
+enum RecordingPurpose {
+    Conversation(PathBuf),
+    Voice(voice_capture::VoiceCapture),
+}
+
+struct CaptureSamples {
+    data: Vec<f32>,
+    limit: usize,
+}
+
+impl CaptureSamples {
+    fn extend(&mut self, samples: impl IntoIterator<Item = f32>) {
+        let remaining = self.limit.saturating_sub(self.data.len());
+        self.data.extend(samples.into_iter().take(remaining));
+    }
 }
 
 #[derive(Serialize)]
@@ -50,15 +69,6 @@ pub fn start_recording(
     device_id: Option<String>,
     model_id: Option<String>,
 ) -> Result<(), String> {
-    let mut recording = state
-        .recording
-        .lock()
-        .map_err(|error| error.to_string())?;
-
-    if recording.is_some() {
-        return Err("すでに録音中です".into());
-    }
-
     let model_path = match model_id {
         Some(id) => {
             let dir = model_manager::model_dir(&app, "whisper")?;
@@ -74,6 +84,19 @@ pub fn start_recording(
             path
         }
     };
+
+    start_capture(&state, device_id, RecordingPurpose::Conversation(model_path))
+}
+
+fn start_capture(
+    state: &RecorderState,
+    device_id: Option<String>,
+    purpose: RecordingPurpose,
+) -> Result<(), String> {
+    let mut recording = state.recording.lock().map_err(|error| error.to_string())?;
+    if recording.is_some() {
+        return Err("すでに録音中です".into());
+    }
 
     let host = cpal::default_host();
 
@@ -111,7 +134,16 @@ pub fn start_recording(
 
     let sample_rate = config.sample_rate;
     let channels = config.channels;
-    let samples = Arc::new(Mutex::new(Vec::new()));
+    if sample_rate == 0 || channels == 0 {
+        return Err("マイクの音声形式が不正です".into());
+    }
+    let limit = match &purpose {
+        RecordingPurpose::Conversation(_) => usize::MAX,
+        RecordingPurpose::Voice(_) => {
+            sample_rate as usize * channels as usize * voice_capture::CAPTURE_LIMIT_SECONDS
+        }
+    };
+    let samples = Arc::new(Mutex::new(CaptureSamples { data: Vec::new(), limit }));
 
     let stream = match sample_format {
         SampleFormat::F32 => {
@@ -141,7 +173,7 @@ pub fn start_recording(
         samples,
         sample_rate,
         channels,
-        model_path,
+        purpose,
     });
 
     Ok(())
@@ -152,34 +184,34 @@ pub async fn stop_recording(
     state: tauri::State<'_, RecorderState>,
     language: String,
 ) -> Result<RecordingResult, String> {
-    let recording = state
-        .recording
-        .lock()
-        .map_err(|error| error.to_string())?
-        .take()
-        .ok_or("録音されていません")?;
+    let recording = {
+        let mut slot = state.recording.lock().map_err(|error| error.to_string())?;
+        if !slot.as_ref().is_some_and(|item| matches!(item.purpose, RecordingPurpose::Conversation(_))) {
+            return Err("会話の録音がありません".into());
+        }
+        slot.take().ok_or("録音されていません")?
+    };
 
     tauri::async_runtime::spawn_blocking(move || finish_recording(recording, &language))
         .await
         .map_err(|error| error.to_string())?
 }
 
-fn finish_recording(recording: Recording, language: &str) -> Result<RecordingResult, String> {
-    // Streamを停止してから音声データを取得する
-    let Recording {
-        _stream,
-        samples,
-        sample_rate,
-        channels,
-        model_path,
-    } = recording;
-
-    drop(_stream);
-
-    let samples = Arc::try_unwrap(samples)
+fn stop_capture(stream: cpal::Stream, samples: Arc<Mutex<CaptureSamples>>) -> Result<Vec<f32>, String> {
+    drop(stream);
+    Arc::try_unwrap(samples)
         .map_err(|_| "音声データを取得できませんでした")?
         .into_inner()
-        .map_err(|error| error.to_string())?;
+        .map(|samples| samples.data)
+        .map_err(|error| error.to_string())
+}
+
+fn finish_recording(recording: Recording, language: &str) -> Result<RecordingResult, String> {
+    let Recording { _stream, samples, sample_rate, channels, purpose } = recording;
+    let RecordingPurpose::Conversation(model_path) = purpose else {
+        return Err("会話の録音がありません".into());
+    };
+    let samples = stop_capture(_stream, samples)?;
 
     let sample_count = samples.len();
 
@@ -264,7 +296,7 @@ fn format_device_name(
 fn build_f32_stream(
     device: &cpal::Device,
     config: &cpal::StreamConfig,
-    samples: Arc<Mutex<Vec<f32>>>,
+    samples: Arc<Mutex<CaptureSamples>>,
 ) -> Result<cpal::Stream, String> {
     device
         .build_input_stream(
@@ -273,8 +305,7 @@ fn build_f32_stream(
                 if let Ok(mut samples) =
                 samples.lock() {
 
-                    samples.extend_from_slice(input
-                    );
+                    samples.extend(input.iter().copied());
                 }
             },
             log_stream_error,
@@ -286,7 +317,7 @@ fn build_f32_stream(
 fn build_i16_stream(
     device: &cpal::Device,
     config: &cpal::StreamConfig,
-    samples: Arc<Mutex<Vec<f32>>>,
+    samples: Arc<Mutex<CaptureSamples>>,
 ) -> Result<cpal::Stream, String> {
     device
         .build_input_stream(
@@ -313,7 +344,7 @@ fn build_i16_stream(
 fn build_u16_stream(
     device: &cpal::Device,
     config: &cpal::StreamConfig,
-    samples: Arc<Mutex<Vec<f32>>>,
+    samples: Arc<Mutex<CaptureSamples>>,
 ) -> Result<cpal::Stream, String> {
     device
         .build_input_stream(

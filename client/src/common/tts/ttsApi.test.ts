@@ -1,5 +1,6 @@
 import { afterEach, expect, it, vi } from "vitest";
 import { generateSpeech, getSpeechCacheKey, requestSpeech } from "./ttsApi";
+import { extractZonosEmbedding } from "./zonosApi";
 
 const zonosRequest = {
   provider: "zonos3",
@@ -68,6 +69,25 @@ it("generates WAV from ZONOS3 with the translated language and registered speake
     }),
     signal,
   });
+});
+
+it("extracts a named voice embedding in the session that received the reference WAV", async () => {
+  const embedding = Array(192).fill(0.125);
+  const fetchMock = vi.fn()
+    .mockResolvedValueOnce(new Response(JSON.stringify({ id: "new-voice" })))
+    .mockResolvedValueOnce(new Response(JSON.stringify({ id: "new-voice", embedding })));
+  vi.stubGlobal("fetch", fetchMock);
+
+  await expect(extractZonosEmbedding("http://127.0.0.1:1919", "自分の声", new Uint8Array([1, 2, 3])))
+    .resolves.toEqual(embedding);
+  const [[postUrl, post], [getUrl, get]] = fetchMock.mock.calls;
+  expect(postUrl).toBe("http://127.0.0.1:1919/v2/speakers");
+  expect(JSON.parse(post.body)).toEqual({
+    label: "自分の声", speaker_audio_base64: "AQID", speaker_audio_name: "reference.wav",
+  });
+  expect(getUrl).toBe("http://127.0.0.1:1919/v2/speakers/new-voice/embedding");
+  expect(get.method).toBe("GET");
+  expect(get.headers["X-TTS-Session-ID"]).toBe(post.headers["X-TTS-Session-ID"]);
 });
 
 it("separates cached audio by engine, language, speaker and session", () => {

@@ -3,7 +3,7 @@ import AppButton from "@/common/components/ui/button";
 import type { SpeechLanguageCode } from "@/common/data/speechLanguages";
 import { requestSpeech } from "@/common/tts/ttsApi";
 import { useTtsStore } from "@/common/tts/ttsStore";
-import { getDevZonosSpeaker } from "@/common/tts/zonosServer";
+import { getZonosSpeaker } from "@/common/tts/zonosServer";
 
 export default function ZonosSpeechCheck() {
   const provider = useTtsStore((state) => state.provider);
@@ -31,7 +31,7 @@ export default function ZonosSpeechCheck() {
     setError(null);
 
     try {
-      const speaker = await getDevZonosSpeaker(controller.signal);
+      const speaker = await getZonosSpeaker(controller.signal, { allowDevFallback: true });
       const audio = await requestSpeech({ provider: "zonos3", speaker, text, language }, controller.signal);
       if (controller.signal.aborted) return;
 

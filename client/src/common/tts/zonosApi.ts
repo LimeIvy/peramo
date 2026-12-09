@@ -1,4 +1,5 @@
 import { getSpeechLanguage, type SpeechLanguageCode } from "@/common/data/speechLanguages";
+import { bytesToBase64 } from "@/common/lib/base64";
 
 const SPEAKER_CFG_SCALE = 1.5;
 
@@ -8,20 +9,20 @@ export type ZonosSpeaker = {
   speakerId: string;
 };
 
-async function postZonos(
+async function requestZonos(
   baseUrl: string,
-  path: "/v2/speakers" | "/v2/generate",
+  path: string,
   sessionId: string,
-  body: object,
+  body: object | undefined,
   signal?: AbortSignal,
 ): Promise<Response> {
   const response = await fetch(`${baseUrl}${path}`, {
-    method: "POST",
+    method: body ? "POST" : "GET",
     headers: {
-      "Content-Type": "application/json",
+      ...(body ? { "Content-Type": "application/json" } : {}),
       "X-TTS-Session-ID": sessionId,
     },
-    body: JSON.stringify(body),
+    body: body ? JSON.stringify(body) : undefined,
     signal,
   });
 
@@ -34,21 +35,17 @@ async function postZonos(
   return response;
 }
 
-export async function registerZonosEmbedding(
+async function registerZonosSpeaker(
   baseUrl: string,
-  embeddingBase64: string,
+  body: object,
   signal?: AbortSignal,
 ): Promise<ZonosSpeaker> {
   const sessionId = crypto.randomUUID();
-  const response = await postZonos(
+  const response = await requestZonos(
     baseUrl,
     "/v2/speakers",
     sessionId,
-    {
-      label: "Peramo voice",
-      speaker_embedding_base64: embeddingBase64,
-      speaker_embedding_name: "voice.npy",
-    },
+    body,
     signal,
   );
   const speaker = (await response.json()) as { id?: unknown };
@@ -60,6 +57,45 @@ export async function registerZonosEmbedding(
   return { baseUrl, sessionId, speakerId: speaker.id };
 }
 
+export function registerZonosEmbedding(
+  baseUrl: string,
+  embeddingBase64: string,
+  signal?: AbortSignal,
+  label = "Peramo voice",
+): Promise<ZonosSpeaker> {
+  return registerZonosSpeaker(baseUrl, {
+    label,
+    speaker_embedding_base64: embeddingBase64,
+    speaker_embedding_name: "voice.npy",
+  }, signal);
+}
+
+export async function extractZonosEmbedding(
+  baseUrl: string,
+  name: string,
+  wav: Uint8Array,
+  signal?: AbortSignal,
+): Promise<number[]> {
+  const speaker = await registerZonosSpeaker(baseUrl, {
+    label: name,
+    speaker_audio_base64: bytesToBase64(wav),
+    speaker_audio_name: "reference.wav",
+  }, signal);
+  const response = await requestZonos(
+    baseUrl,
+    `/v2/speakers/${encodeURIComponent(speaker.speakerId)}/embedding`,
+    speaker.sessionId,
+    undefined,
+    signal,
+  );
+  const data = (await response.json()) as { id?: unknown; embedding?: unknown };
+  if (data.id !== speaker.speakerId || !Array.isArray(data.embedding) || data.embedding.length !== 192 ||
+      !data.embedding.every((value) => typeof value === "number" && Number.isFinite(value))) {
+    throw new Error("ZONOS3から有効な話者データを取得できませんでした。");
+  }
+  return data.embedding;
+}
+
 export async function generateZonosSpeech(
   speaker: ZonosSpeaker,
   text: string,
@@ -69,7 +105,7 @@ export async function generateZonosSpeech(
   const trimmedText = text.trim();
   if (!trimmedText) throw new Error("読み上げる文章がありません。");
 
-  const response = await postZonos(
+  const response = await requestZonos(
     speaker.baseUrl,
     "/v2/generate",
     speaker.sessionId,

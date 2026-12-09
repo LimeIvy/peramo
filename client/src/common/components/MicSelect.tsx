@@ -11,6 +11,7 @@ type MicSelectProps = {
   devices: AudioInputDevice[];
   value: string;
   onChange: (deviceId: string) => void;
+  isDisabled?: boolean;
 };
 
 function DeviceName({ value }: { value: string }) {
@@ -30,10 +31,11 @@ function DeviceName({ value }: { value: string }) {
   );
 }
 
-function MicSelect({ devices, value, onChange }: MicSelectProps) {
+function MicSelect({ devices, value, onChange, isDisabled }: MicSelectProps) {
   return (
     <Select<AudioInputDevice, "single">
       aria-label="マイク"
+      isDisabled={isDisabled}
       placeholder="マイクを選択"
       selectedKey={value || null}
       onSelectionChange={(key) => {
@@ -42,7 +44,7 @@ function MicSelect({ devices, value, onChange }: MicSelectProps) {
         }
       }}
     >
-      <Select.Trigger className="w-72">
+      <Select.Trigger className="w-72 max-w-full">
         <Select.Value />
 
         <Select.Indicator />
