@@ -28,6 +28,10 @@ export function loadSelectedVoiceProfile() {
   return invoke<SavedVoiceProfile | null>("load_selected_voice_profile");
 }
 
+export function loadVoiceProfile(id: string) {
+  return invoke<SavedVoiceProfile>("load_voice_profile", { id });
+}
+
 export function listVoiceProfiles() {
   return invoke<VoiceProfileLibrary>("list_voice_profiles");
 }

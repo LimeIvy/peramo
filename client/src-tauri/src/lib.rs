@@ -214,6 +214,7 @@ pub fn run() {
             recorder::voice_capture::cancel_voice_capture,
             voice_profiles::save_voice_profile,
             voice_profiles::load_selected_voice_profile,
+            voice_profiles::load_voice_profile,
             voice_profiles::list_voice_profiles,
             voice_profiles::select_voice_profile,
             voice_profiles::delete_voice_profile,

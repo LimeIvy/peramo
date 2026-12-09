@@ -40,7 +40,7 @@ export function useSpeech(language?: SpeechLanguageCode) {
     setStatus("idle");
   }, [cleanup]);
 
-  const play = useCallback(async (text: string) => {
+  const play = useCallback(async (text: string, { profileId }: { profileId?: string } = {}) => {
     if (!text.trim()) return;
 
     const requestId = ++requestIdRef.current;
@@ -52,11 +52,11 @@ export function useSpeech(language?: SpeechLanguageCode) {
 
     try {
       const { signal } = controller;
-      const provider = useTtsStore.getState().provider;
+      const provider = profileId === undefined ? useTtsStore.getState().provider : "zonos3";
       let request: SpeechRequest;
       if (provider === "zonos3") {
         if (!language) throw new Error("翻訳先の言語を取得できませんでした。");
-        const speaker = await getZonosSpeaker(signal);
+        const speaker = await getZonosSpeaker(signal, { profileId });
         request = { provider, text, language, speaker };
       } else {
         request = { provider, text, language };

@@ -1,12 +1,14 @@
 import { Spinner } from "@heroui/react";
 import { useEffect, useState } from "react";
 import AppButton from "@/common/components/ui/button";
+import { useSpeech } from "@/common/tts/useSpeech";
 import {
   deleteVoiceProfile, listVoiceProfiles, selectVoiceProfile, type VoiceProfileLibrary,
 } from "@/common/tts/voiceProfiles";
 
 const dateFormat = new Intl.DateTimeFormat("ja-JP", { dateStyle: "medium", timeStyle: "medium" });
 const selectStyle = "min-h-10 min-w-24 px-3 text-sm";
+const previewText = "こちらは音声プロファイルの試聴です。";
 
 export default function VoiceProfileList({ onCreate }: { onCreate: () => void }) {
   const [library, setLibrary] = useState<VoiceProfileLibrary | null>(null);
@@ -15,6 +17,8 @@ export default function VoiceProfileList({ onCreate }: { onCreate: () => void })
   const [deleteId, setDeleteId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [reload, setReload] = useState(0);
+  const [previewId, setPreviewId] = useState<string | null>(null);
+  const { play, stop, status, error: previewError } = useSpeech("ja-JP");
 
   useEffect(() => {
     let active = true;
@@ -81,6 +85,10 @@ export default function VoiceProfileList({ onCreate }: { onCreate: () => void })
             {library.profiles.map((profile) => {
               const isSelected = library.selectedId === profile.id;
               const isConfirming = deleteId === profile.id;
+              const isPreview = previewId === profile.id;
+              const isGenerating = isPreview && status === "loading";
+              const isPlaying = isPreview && status === "playing";
+              const previewAction = isGenerating ? "中止" : isPlaying ? "停止" : "試聴";
               const confirmId = `delete-profile-${profile.id}`;
               return (
                 <li key={profile.id} aria-current={isSelected ? true : undefined} className="space-y-3 p-4 sm:p-5">
@@ -91,7 +99,26 @@ export default function VoiceProfileList({ onCreate }: { onCreate: () => void })
                         {dateFormat.format(profile.createdAt)}
                       </time>
                     </div>
-                    <div className="ml-auto flex gap-2">
+                    <div className="ml-auto flex flex-wrap gap-2">
+                      <AppButton
+                        variant="secondary"
+                        className={selectStyle}
+                        isDisabled={isMutating}
+                        aria-label={isGenerating || isPlaying
+                          ? `${profile.name} の試聴を${previewAction}`
+                          : `${profile.name} を試聴`}
+                        onPress={() => {
+                          if (isGenerating || isPlaying) {
+                            stop();
+                            setPreviewId(null);
+                          } else {
+                            setPreviewId(profile.id);
+                            void play(previewText, { profileId: profile.id });
+                          }
+                        }}
+                      >
+                        {previewAction}
+                      </AppButton>
                       <AppButton
                         variant="secondary"
                         className={`${selectStyle}${isSelected ? " border-slate-200 bg-slate-100 disabled:opacity-100" : ""}`}
@@ -114,6 +141,15 @@ export default function VoiceProfileList({ onCreate }: { onCreate: () => void })
                       </AppButton>
                     </div>
                   </div>
+                  {isGenerating && (
+                    <p role="status" className="flex items-center gap-2 text-sm">
+                      <Spinner aria-hidden="true" size="sm" color="current" />
+                      試聴音声を生成中…
+                    </p>
+                  )}
+                  {isPreview && previewError && (
+                    <p role="alert" className="text-sm text-red-700 wrap-anywhere">{previewError}</p>
+                  )}
                   {isConfirming && (
                     <div id={confirmId} className="space-y-3 rounded-button border border-red-200 bg-red-50 p-3">
                       <p className="text-sm font-semibold text-red-800 wrap-anywhere">「{profile.name}」を削除しますか？</p>
@@ -128,7 +164,13 @@ export default function VoiceProfileList({ onCreate }: { onCreate: () => void })
                           variant="secondary"
                           className="border-red-200 text-red-700 shadow-none"
                           isDisabled={isMutating}
-                          onPress={() => void changeProfiles(() => deleteVoiceProfile(profile.id))}
+                          onPress={() => {
+                            if (isPreview) {
+                              stop();
+                              setPreviewId(null);
+                            }
+                            void changeProfiles(() => deleteVoiceProfile(profile.id));
+                          }}
                         >
                           削除する
                         </AppButton>

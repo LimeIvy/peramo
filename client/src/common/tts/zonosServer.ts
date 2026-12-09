@@ -1,6 +1,6 @@
 import { invoke } from "@tauri-apps/api/core";
 import { bytesToBase64 } from "@/common/lib/base64";
-import { loadSelectedVoiceProfile } from "./voiceProfiles";
+import { loadSelectedVoiceProfile, loadVoiceProfile } from "./voiceProfiles";
 import { registerZonosEmbedding, type ZonosSpeaker } from "./zonosApi";
 
 type ZonosStatus =
@@ -13,10 +13,9 @@ export function getZonosStatus() {
 }
 
 let registration: {
-  source: string;
   baseUrl: string;
   generation: number;
-  speaker: Promise<ZonosSpeaker>;
+  speakers: Map<string, Promise<ZonosSpeaker>>;
 } | undefined;
 
 export async function getReadyZonos() {
@@ -31,11 +30,11 @@ export async function getReadyZonos() {
 
 export async function getZonosSpeaker(
   signal?: AbortSignal,
-  { allowDevFallback = false }: { allowDevFallback?: boolean } = {},
+  { allowDevFallback = false, profileId }: { allowDevFallback?: boolean; profileId?: string } = {},
 ): Promise<ZonosSpeaker> {
-  const saved = await loadSelectedVoiceProfile();
+  const saved = profileId === undefined ? await loadSelectedVoiceProfile() : await loadVoiceProfile(profileId);
   signal?.throwIfAborted();
-  const devEmbedding = import.meta.env.DEV && allowDevFallback
+  const devEmbedding = import.meta.env.DEV && allowDevFallback && profileId === undefined
     ? import.meta.env.VITE_DEV_ZONOS_EMBEDDING as string | undefined
     : undefined;
   const embedding = saved ? bytesToBase64(Uint8Array.from(saved.embeddingNpy)) : devEmbedding;
@@ -46,21 +45,24 @@ export async function getZonosSpeaker(
   const result = await getReadyZonos();
   signal?.throwIfAborted();
   const source = saved?.profile.id ?? "dev";
-  if (registration?.generation !== result.generation || registration.baseUrl !== result.baseUrl ||
-      registration.source !== source) {
-    const entry = {
-      source,
+  if (registration?.generation !== result.generation || registration.baseUrl !== result.baseUrl) {
+    registration = {
       baseUrl: result.baseUrl,
       generation: result.generation,
-      speaker: registerZonosEmbedding(result.baseUrl, embedding, AbortSignal.timeout(10_000), saved?.profile.name),
+      speakers: new Map(),
     };
-    registration = entry;
-    void entry.speaker.catch(() => {
-      if (registration === entry) registration = undefined;
+  }
+  const { speakers } = registration;
+  let pendingSpeaker = speakers.get(source);
+  if (!pendingSpeaker) {
+    const entry = registerZonosEmbedding(result.baseUrl, embedding, AbortSignal.timeout(10_000), saved?.profile.name);
+    speakers.set(source, entry);
+    pendingSpeaker = entry;
+    void entry.catch(() => {
+      if (speakers.get(source) === entry) speakers.delete(source);
     });
   }
-
-  const speaker = await registration.speaker;
+  const speaker = await pendingSpeaker;
   signal?.throwIfAborted();
   return speaker;
 }

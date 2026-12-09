@@ -163,6 +163,19 @@ fn load_selected_profile(dir: &Path) -> Result<Option<SavedVoiceProfile>, String
         .into_iter()
         .find(|profile| profile.id == id)
         .ok_or("選択中の音声プロファイルが見つかりません。")?;
+    load_profile_embedding(dir, profile).map(Some)
+}
+
+fn load_profile_by_id(dir: &Path, id: &str) -> Result<SavedVoiceProfile, String> {
+    let profile = profile_library(dir)?
+        .profiles
+        .into_iter()
+        .find(|profile| profile.id == id)
+        .ok_or("音声プロファイルが見つかりません。")?;
+    load_profile_embedding(dir, profile)
+}
+
+fn load_profile_embedding(dir: &Path, profile: VoiceProfile) -> Result<SavedVoiceProfile, String> {
     let embedding_npy =
         fs::read(dir.join(&profile.id).join(EMBEDDING_FILE)).map_err(|error| error.to_string())?;
     let header = npy_header();
@@ -171,10 +184,10 @@ fn load_selected_profile(dir: &Path) -> Result<Option<SavedVoiceProfile>, String
     {
         return Err("保存された話者データが無効です。".into());
     }
-    Ok(Some(SavedVoiceProfile {
+    Ok(SavedVoiceProfile {
         profile,
         embedding_npy,
-    }))
+    })
 }
 
 fn select_profile(dir: &Path, id: &str) -> Result<(), String> {
@@ -259,6 +272,13 @@ pub(crate) fn load_selected_voice_profile(
 }
 
 #[tauri::command]
+pub(crate) fn load_voice_profile(app: AppHandle, id: String) -> Result<SavedVoiceProfile, String> {
+    let _guard = PROFILE_FILES.lock().map_err(|error| error.to_string())?;
+    load_profile_by_id(&profiles_dir(&app)?, &id)
+        .map_err(|error| format!("音声プロファイルを読み込めませんでした。 {error}"))
+}
+
+#[tauri::command]
 pub(crate) fn list_voice_profiles(app: AppHandle) -> Result<VoiceProfileLibrary, String> {
     let _guard = PROFILE_FILES.lock().map_err(|error| error.to_string())?;
     profile_library(&profiles_dir(&app)?)
@@ -333,6 +353,14 @@ mod tests {
                 .all(|sample| sample == 0.5_f32.to_le_bytes())
         );
         assert!(dir.join(&first.id).join(EMBEDDING_FILE).is_file());
+        let preview = load_profile_by_id(&dir, &first.id).unwrap();
+        assert_eq!(preview.profile.id, first.id);
+        assert_ne!(preview.embedding_npy, saved.embedding_npy);
+        assert_eq!(
+            load_selected_profile(&dir).unwrap().unwrap().profile.id,
+            second.id,
+        );
+        assert!(load_profile_by_id(&dir, "../unsafe").is_err());
 
         select_profile(&dir, &second.id).unwrap();
         select_profile(&dir, &first.id).unwrap();
