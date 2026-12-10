@@ -4,11 +4,17 @@ import { getSpeechCacheKey, requestSpeech, type SpeechRequest } from "./ttsApi";
 import { useTtsStore } from "./ttsStore";
 import { getZonosSpeaker } from "./zonosServer";
 
-const speechCache = new Map<string, Blob>();
+export type SpeechAudio = Blob;
+type SpeechAudioCache = {
+  get: (key: string) => SpeechAudio | undefined;
+  set: (key: string, audio: SpeechAudio) => void;
+};
+
+const speechCache = new Map<string, SpeechAudio>();
 
 type SpeechStatus = "idle" | "loading" | "playing";
 
-export function useSpeech(language?: SpeechLanguageCode) {
+export function useSpeech(language?: SpeechLanguageCode, cache: SpeechAudioCache = speechCache) {
   const [status, setStatus] = useState<SpeechStatus>("idle");
   const [error, setError] = useState<string | null>(null);
   const requestIdRef = useRef(0);
@@ -63,11 +69,11 @@ export function useSpeech(language?: SpeechLanguageCode) {
       }
 
       const cacheKey = getSpeechCacheKey(request);
-      let blob = speechCache.get(cacheKey);
+      let blob = cache.get(cacheKey);
       if (!blob) {
         blob = await requestSpeech(request, signal);
         signal.throwIfAborted();
-        speechCache.set(cacheKey, blob);
+        cache.set(cacheKey, blob);
       }
 
       if (requestId !== requestIdRef.current) return;
@@ -104,7 +110,7 @@ export function useSpeech(language?: SpeechLanguageCode) {
           : cause instanceof Error ? cause.message : "音声の取得または再生に失敗しました。",
       );
     }
-  }, [cleanup, language]);
+  }, [cache, cleanup, language]);
 
   useEffect(() => useTtsStore.subscribe((state, previous) => {
     if (state.provider !== previous.provider) {

@@ -5,6 +5,7 @@ import { getStudyMessage, listStudyMessages, type StudyCursor } from "./studyApi
 import type { StudyCandidateFilters } from "./StudyCandidateList";
 import type { StudyLoadState } from "./StudyLoadStatus";
 import type { StudyPracticePanelProps } from "./StudyPracticePanel";
+import { StudyPracticeAudio } from "./StudyPracticeAudio";
 import { StudyScreen } from "./StudyScreen";
 
 const searchDelayMs = 250;
@@ -81,6 +82,7 @@ export default function Study() {
       practice = {
         onBack,
         phrase: detail.data,
+        audio: <StudyPracticeAudio key={detail.data.id} phrase={detail.data} />,
       };
     } else {
       practice = { onBack, loadState: { message: "会話の詳細を読み込んでいます…" } };

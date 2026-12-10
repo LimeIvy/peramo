@@ -5,7 +5,7 @@ use super::{
 use crate::model_manager;
 use serde::Serialize;
 use std::path::PathBuf;
-use tauri::{AppHandle, State};
+use tauri::{AppHandle, State, ipc::Response};
 
 pub(super) const CAPTURE_LIMIT_SECONDS: usize = 45;
 const SPEECH_RMS: f32 = 0.012;
@@ -64,6 +64,83 @@ pub(crate) fn start_voice_capture(
             model_path,
         }),
     )
+}
+
+#[tauri::command]
+pub(crate) fn start_practice_capture(
+    state: State<'_, RecorderState>,
+    capture_id: String,
+    device_id: Option<String>,
+) -> Result<(), String> {
+    start_capture(
+        &state,
+        device_id,
+        RecordingPurpose::Voice(VoiceCapture {
+            id: capture_id,
+            model_path: None,
+        }),
+    )
+}
+
+#[tauri::command]
+pub(crate) async fn finish_practice_capture(
+    state: State<'_, RecorderState>,
+    capture_id: String,
+) -> Result<Response, String> {
+    let recording = {
+        let mut slot = state.recording.lock().map_err(|error| error.to_string())?;
+        let is_practice = slot.as_ref().is_some_and(|item| {
+            matches!(&item.purpose, RecordingPurpose::Voice(voice)
+                if voice.id == capture_id && voice.model_path.is_none())
+        });
+        if !is_practice {
+            return Err("発音練習の録音がありません。".into());
+        }
+        slot.take().ok_or("発音練習の録音がありません。")?
+    };
+
+    tauri::async_runtime::spawn_blocking(move || {
+        let Recording {
+            _stream,
+            samples,
+            sample_rate,
+            channels,
+            ..
+        } = recording;
+        let samples = stop_capture(_stream, samples)?;
+        if samples.len() / (channels as usize) < sample_rate as usize / 2 {
+            return Err("録音時間が短すぎます。もう一度録音してください。".into());
+        }
+        let mono = convert_to_mono(&samples, channels)?;
+        let samples = resample_to_16khz(&mono, sample_rate);
+        Ok(Response::new(encode_recording_wav(
+            &samples,
+            super::WHISPER_SAMPLE_RATE,
+        )))
+    })
+    .await
+    .map_err(|error| error.to_string())?
+}
+
+fn encode_recording_wav(samples: &[f32], sample_rate: u32) -> Vec<u8> {
+    let data_size = (samples.len() * 2) as u32;
+    let mut wav = Vec::with_capacity(44 + data_size as usize);
+    wav.extend_from_slice(b"RIFF");
+    wav.extend_from_slice(&(36 + data_size).to_le_bytes());
+    wav.extend_from_slice(b"WAVEfmt ");
+    wav.extend_from_slice(&16_u32.to_le_bytes()); // PCM format chunk size
+    wav.extend_from_slice(&1_u16.to_le_bytes()); // PCM format
+    wav.extend_from_slice(&1_u16.to_le_bytes()); // Mono
+    wav.extend_from_slice(&sample_rate.to_le_bytes());
+    wav.extend_from_slice(&(sample_rate * 2).to_le_bytes());
+    wav.extend_from_slice(&2_u16.to_le_bytes()); // Bytes per frame
+    wav.extend_from_slice(&16_u16.to_le_bytes()); // Bits per sample
+    wav.extend_from_slice(b"data");
+    wav.extend_from_slice(&data_size.to_le_bytes());
+    for sample in samples {
+        wav.extend_from_slice(&((*sample * 32768.0).round() as i16).to_le_bytes());
+    }
+    wav
 }
 
 #[tauri::command]
@@ -237,7 +314,18 @@ fn has_speech(samples: &[f32], sample_rate: u32, channels: u16) -> bool {
 
 #[cfg(test)]
 mod tests {
-    use super::has_speech;
+    use super::{encode_recording_wav, has_speech};
+
+    #[test]
+    fn encodes_practice_recording_as_mono_pcm_wav() {
+        let wav = encode_recording_wav(&[-1.0, 0.0, 1.0], 16_000);
+        assert_eq!(&wav[..4], b"RIFF");
+        assert_eq!(&wav[8..16], b"WAVEfmt ");
+        assert_eq!(&wav[22..24], &1_u16.to_le_bytes());
+        assert_eq!(&wav[24..28], &16_000_u32.to_le_bytes());
+        assert_eq!(&wav[40..44], &6_u32.to_le_bytes());
+        assert_eq!(&wav[44..], &[0, 128, 0, 0, 255, 127]);
+    }
 
     #[test]
     fn detects_sustained_speech_after_a_long_pause() {
