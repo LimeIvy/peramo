@@ -173,7 +173,7 @@ impl Database {
             .filter(|text| !text.is_empty());
         let mut statement = self.connection.prepare(
             "SELECT id, substr(coalesce(corrected_source_text, source_text), 1, ?5),
-                target_language, created_at, translation_status
+                source_language, target_language, created_at, translation_status
              FROM messages
              WHERE speaker = 'self'
                 AND (translation_status = 'ready') = ?1
@@ -181,7 +181,8 @@ impl Database {
                 AND (?4 IS NULL OR instr(lower(source_text), lower(?4)) > 0
                     OR instr(lower(corrected_source_text), lower(?4)) > 0
                     OR instr(lower(translated_text), lower(?4)) > 0)
-             ORDER BY created_at DESC, id DESC LIMIT ?6",
+                AND (?6 IS NULL OR target_language = ?6)
+             ORDER BY created_at DESC, id DESC LIMIT ?7",
         )?;
         let rows = statement.query_map(
             params![
@@ -190,15 +191,17 @@ impl Database {
                 cursor_id,
                 query,
                 PREVIEW_LENGTH,
+                input.target_language.map(SpeechLanguageCode::as_str),
                 PAGE_SIZE + 1
             ],
             |row| {
                 Ok(StudyMessageSummary {
                     id: row.get(0)?,
                     source_preview: row.get(1)?,
-                    target_language: read_enum(row, 2)?,
-                    created_at: row.get(3)?,
-                    translation_status: read_enum(row, 4)?,
+                    source_language: read_enum(row, 2)?,
+                    target_language: read_enum(row, 3)?,
+                    created_at: row.get(4)?,
+                    translation_status: read_enum(row, 5)?,
                 })
             },
         )?;

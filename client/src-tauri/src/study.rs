@@ -196,6 +196,7 @@ pub(crate) struct ListStudyMessagesInput {
     #[serde(default)]
     view: StudyMessageView,
     query: Option<String>,
+    target_language: Option<SpeechLanguageCode>,
     cursor: Option<StudyCursor>,
 }
 
@@ -204,6 +205,7 @@ pub(crate) struct ListStudyMessagesInput {
 struct StudyMessageSummary {
     id: String,
     source_preview: String,
+    source_language: SpeechLanguageCode,
     target_language: SpeechLanguageCode,
     created_at: i64,
     translation_status: TranslationStatus,

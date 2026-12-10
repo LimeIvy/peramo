@@ -1,5 +1,6 @@
 import { Outlet, useLocation, useNavigate } from "react-router-dom";
 import AppButton from "@/common/components/ui/button";
+import { cn } from "@/common/lib/utils";
 import { useUiLocaleStore } from "@/common/stores/uiLocaleStore";
 import { AppUpdateProgress } from "@/features/settings/AppUpdateSettings";
 import { updateLabels } from "@/features/settings/appUpdateLabels";
@@ -13,6 +14,7 @@ export default function AppLayout() {
   const { pathname } = useLocation();
   const navigate = useNavigate();
   const isSettings = pathname.startsWith("/settings");
+  const isStudy = pathname === "/study";
   const busy = isUpdating(update);
   const text = updateLabels[locale];
 
@@ -20,7 +22,7 @@ export default function AppLayout() {
     <div className="flex h-screen bg-[#F7FAFC]">
       <Sidebar inert={busy} />
 
-      <main className="min-w-0 flex-1 overflow-y-auto">
+      <main className={cn("min-w-0 flex-1 overflow-y-auto", isStudy && "flex flex-col")}>
         {busy && (
           <div className="m-4 rounded-button border border-button-border bg-button-surface p-4 shadow-secondary">
             <AppUpdateProgress locale={locale} progress={update} />
@@ -35,7 +37,7 @@ export default function AppLayout() {
             </div>
           </div>
         )}
-        <div inert={busy} className="min-h-full">
+        <div inert={busy} className={isStudy ? "flex min-h-0 flex-1 flex-col" : "min-h-full"}>
           <StartupStatus />
           <Outlet />
         </div>
