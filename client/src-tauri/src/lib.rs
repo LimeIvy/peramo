@@ -1,6 +1,7 @@
 
 mod model_manager;
 mod recorder;
+mod study;
 mod updater;
 mod voice_profiles;
 mod zonos_install;
@@ -261,6 +262,7 @@ pub fn run() {
             child: Mutex::new(None),
         })
         .manage(recorder::RecorderState::default())
+        .manage(study::StudyState::default())
         .manage(zonos_server::ZonosServer::default())
         .invoke_handler(tauri::generate_handler![
             model_manager::list_models,
@@ -277,6 +279,15 @@ pub fn run() {
             recorder::warm_up_whisper,
             recorder::start_recording,
             recorder::stop_recording,
+            study::save_message,
+            study::save_message_translation,
+            study::mark_message_translation_failed,
+            study::list_study_messages,
+            study::get_study_message,
+            study::list_unindexed_study_messages,
+            study::save_message_words,
+            study::list_frequent_words,
+            study::delete_message,
             recorder::voice_capture::start_voice_capture,
             recorder::voice_capture::get_voice_capture_status,
             recorder::voice_capture::preview_voice_capture,

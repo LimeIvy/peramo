@@ -10,12 +10,14 @@ type Props = {
   interimText: string;
 };
 
+// Translation results still belong to their segments when the conversation screen is unmounted.
+const translating = new Map<number, Pick<Props, "sourceLanguage" | "targetLanguage">>();
+
 export function Translation({ sourceLanguage, targetLanguage, interimText }: Props) {
   const segments = useTranslationStore((state) => state.segments);
   const setTranslation = useTranslationStore((state) => state.setTranslation);
   const setTranslationFailed = useTranslationStore((state) => state.setTranslationFailed);
   const { mutateAsync } = useTranslation();
-  const translatingRef = useRef(new Map<number, Pick<Props, "sourceLanguage" | "targetLanguage">>());
   const scrollRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -27,18 +29,12 @@ export function Translation({ sourceLanguage, targetLanguage, interimText }: Pro
   }, [segments, interimText]);
 
   useEffect(() => {
-    const translating = translatingRef.current;
-    return () => translating.clear();
-  }, []);
-
-  useEffect(() => {
-    const translating = translatingRef.current;
-    for (const { id, text, translation, translationFailed } of segments) {
+    for (const { id, text, translation, translationFailed, languages } of segments) {
       if (!text || translation || translationFailed) continue;
+      const request = languages ?? { sourceLanguage, targetLanguage };
       const previous = translating.get(id);
-      if (previous?.sourceLanguage === sourceLanguage && previous.targetLanguage === targetLanguage) continue;
+      if (previous?.sourceLanguage === request.sourceLanguage && previous.targetLanguage === request.targetLanguage) continue;
 
-      const request = { sourceLanguage, targetLanguage };
       translating.set(id, request);
 
       void (async () => {
