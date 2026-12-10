@@ -12,6 +12,8 @@ Peramoは、マイクで話した内容を文字起こしし、指定した言�
 
 文字起こしにはWhisper、翻訳にはPLaMo 3 Translateを使います。この2つの処理はPC上で実行されます。読み上げ方式は**設定 → 読み上げ**で選べます。
 
+Windows x64では、PLaMoの翻訳にVulkan対応GPUを優先して使います。初回起動時にllama.cpp公式リリースからGPU用のDLLを含むZIP（約38 MB）を取得・検証し、以降は保存したDLLを使います。ダウンロードまたはGPUの起動に失敗した場合はCPUに切り替わります。CPUに固定するには、起動前に環境変数 `PERAMO_PLAMO_DEVICE=cpu` を設定してください。 [llama.cppの配布元](https://github.com/ggml-org/llama.cpp/releases/tag/b12180)
+
 | 読み上げ方式 | 処理する場所と利用条件 |
 | --- | --- |
 | ZONOS3-Mini | PC上で処理します。対応するNVIDIA GPUとドライバーが必要です。初回はGitHub Releasesからランタイムを、Hugging Faceからモデルを取得します。自分の声で読み上げる場合は、**声を生成**から音声プロファイルを登録します。 |

@@ -2,6 +2,8 @@
 mod model_manager;
 mod recorder;
 mod study;
+#[cfg(all(windows, target_arch = "x86_64"))]
+mod translation_gpu;
 mod updater;
 mod voice_profiles;
 mod zonos_install;
@@ -44,15 +46,36 @@ fn uses_another_loopback_port_when_the_preferred_port_is_busy() {
 }
 
 #[tauri::command]
-fn start_server(
-    app: tauri::AppHandle,
-    state: State<'_, ServerState>,
-    model_id: String,
-) -> Result<(), String> {
-    start_translation_server(&app, &state, &model_id)
+async fn start_server(app: tauri::AppHandle, model_id: String) -> Result<(), String> {
+    #[cfg(all(windows, target_arch = "x86_64"))]
+    let gpu_backend = match translation_gpu::prepare(&app).await {
+        Ok(backend) => backend,
+        Err(error) => {
+            log::warn!("PLaMo: Vulkanの準備に失敗したためCPUを使います。 {error}");
+            None
+        }
+    };
+    #[cfg(not(all(windows, target_arch = "x86_64")))]
+    let gpu_backend = None;
+
+    tauri::async_runtime::spawn_blocking(move || {
+        start_translation_server(
+            &app,
+            &app.state::<ServerState>(),
+            &model_id,
+            gpu_backend.as_deref(),
+        )
+    })
+    .await
+    .map_err(|error| error.to_string())?
 }
 
-fn start_translation_server(app: &tauri::AppHandle, state: &ServerState, model_id: &str) -> Result<(), String> {
+fn start_translation_server(
+    app: &tauri::AppHandle,
+    state: &ServerState,
+    model_id: &str,
+    #[cfg_attr(not(windows), allow(unused_variables))] gpu_backend: Option<&std::path::Path>,
+) -> Result<(), String> {
     let mut server = state
         .child
         .lock()
@@ -98,44 +121,76 @@ fn start_translation_server(app: &tauri::AppHandle, state: &ServerState, model_i
     let new_path = std::env::join_paths(paths)
         .map_err(|e| e.to_string())?;
 
-    let listener = reserve_loopback_port(8080).map_err(|error| error.to_string())?;
-    let port = listener.local_addr().map_err(|error| error.to_string())?.port();
-    let command = app
-        .shell()
-        .sidecar("llama-server")
-        .map_err(|e| e.to_string())?
-        .env("PATH", new_path.to_string_lossy().as_ref())
-        .args([
-            "serve",
-            "-m",
-            &gguf_path,
-            "--chat-template-file",
-            &template_path,
-            "--no-prefill-assistant",
-            "--host",
-            "127.0.0.1",
-            "--port",
-            &port.to_string(),
-            "--alias",
-            "plamo-3-translate",
-            "-c",
-            "2048",
-        ]);
+    let make_command = |port: u16| -> Result<tauri_plugin_shell::process::Command, String> {
+        Ok(app
+            .shell()
+            .sidecar("llama-server")
+            .map_err(|e| e.to_string())?
+            .env("PATH", new_path.to_string_lossy().as_ref())
+            .args([
+                "serve",
+                "-m",
+                &gguf_path,
+                "--chat-template-file",
+                &template_path,
+                "--no-prefill-assistant",
+                "--host",
+                "127.0.0.1",
+                "--port",
+                &port.to_string(),
+                "--alias",
+                "plamo-3-translate",
+                "-c",
+                "2048",
+            ]))
+    };
 
     #[cfg(windows)]
     {
-        let command: std::process::Command = command.into();
         let log_dir = app.path().app_local_data_dir().map_err(|error| error.to_string())?.join("logs");
         std::fs::create_dir_all(&log_dir).map_err(|error| error.to_string())?;
         let log = std::fs::File::create(log_dir.join("llama-server.log")).map_err(|error| error.to_string())?;
-        drop(listener);
-        let child = CommandChild::spawn(&command, log)
-            .map_err(|error| format!("翻訳サーバーを起動できませんでした: {error}"))?;
-        *server = Some(TranslationServer { child, port });
+        let spawn = |backend: Option<&std::path::Path>| -> Result<TranslationServer, String> {
+            let listener = reserve_loopback_port(8080).map_err(|error| error.to_string())?;
+            let port = listener.local_addr().map_err(|error| error.to_string())?.port();
+            let mut command: std::process::Command = make_command(port)?.into();
+            if let Some(dll) = backend {
+                // Explicit device selection loads the backend before parsing --gpu-layers.
+                command
+                    .env("GGML_BACKEND_PATH", dll)
+                    .args(["--device", "Vulkan0", "--gpu-layers", "all"]);
+            } else {
+                command
+                    .env_remove("GGML_BACKEND_PATH")
+                    .args(["--device", "none", "--gpu-layers", "0"]);
+            }
+            let log = log.try_clone().map_err(|error| error.to_string())?;
+            drop(listener);
+            let child = CommandChild::spawn(&command, log)
+                .map_err(|error| format!("翻訳サーバーを起動できませんでした: {error}"))?;
+            Ok(TranslationServer { child, port })
+        };
+
+        if let Some(dll) = gpu_backend {
+            match spawn(Some(dll)).and_then(wait_for_translation_gpu) {
+                Ok(ready) => {
+                    *server = Some(ready);
+                    log::info!("PLaMo: Vulkan GPU");
+                }
+                Err(error) => log::warn!("PLaMo: GPUで起動できないためCPUを使います。 {error}"),
+            }
+        }
+        if server.is_none() {
+            *server = Some(spawn(None)?);
+            log::info!("PLaMo: CPU");
+        }
     }
 
     #[cfg(not(windows))]
     {
+        let listener = reserve_loopback_port(8080).map_err(|error| error.to_string())?;
+        let port = listener.local_addr().map_err(|error| error.to_string())?.port();
+        let command = make_command(port)?;
         drop(listener);
         let (mut rx, child) = command.spawn().map_err(|error| format!("起動失敗: {error}"))?;
         *server = Some(TranslationServer { child, port });
@@ -158,10 +213,7 @@ async fn prepare_translation_server(app: tauri::AppHandle) -> Result<(), String>
     let model_id = model_manager::load_last_model(&app)?
         .unwrap_or_else(|| model_manager::DEFAULT_TRANSLATION_MODEL.to_owned());
     model_manager::download_model(app.clone(), model_id.clone()).await?;
-    tauri::async_runtime::spawn_blocking(move || {
-        start_translation_server(&app, &app.state::<ServerState>(), &model_id)
-    })
-    .await.map_err(|error| error.to_string())?
+    start_server(app, model_id).await
 }
 
 #[tauri::command]
@@ -210,19 +262,26 @@ fn get_translation_server_url(state: State<'_, ServerState>) -> Result<String, S
 #[tauri::command]
 async fn check_server_health(state: State<'_, ServerState>) -> Result<bool, String> {
     let base_url = get_translation_server_url(state)?;
-    let client = reqwest::Client::builder()
+    let client = translation_health_client()?;
+    Ok(translation_ready(&client, &base_url).await)
+}
+
+fn translation_health_client() -> Result<reqwest::Client, String> {
+    reqwest::Client::builder()
         .no_proxy()
         .redirect(reqwest::redirect::Policy::none())
         .timeout(std::time::Duration::from_secs(2))
         .build()
-        .map_err(|error| error.to_string())?;
+        .map_err(|error| error.to_string())
+}
 
+async fn translation_ready(client: &reqwest::Client, base_url: &str) -> bool {
     let response = client
         .get(format!("{base_url}/health"))
         .send()
         .await;
 
-    Ok(match response {
+    match response {
         Ok(response) if response.status().is_success() => {
             let body = response.json::<serde_json::Value>().await;
 
@@ -233,7 +292,44 @@ async fn check_server_health(state: State<'_, ServerState>) -> Result<bool, Stri
             )
         }
         _ => false,
-    })
+    }
+}
+
+#[cfg(windows)]
+fn wait_for_translation_gpu(server: TranslationServer) -> Result<TranslationServer, String> {
+    use std::time::Duration;
+    use tokio::time::{sleep, timeout};
+
+    let client = translation_health_client()?;
+    let base_url = format!("http://127.0.0.1:{}", server.port);
+    // This runs on the blocking worker so the server lock stays held until startup is decided.
+    let startup = tauri::async_runtime::block_on(async {
+        timeout(Duration::from_secs(20), async {
+            loop {
+                if let Some(status) = server.child.try_wait().map_err(|error| error.to_string())? {
+                    return Err(format!("llama-server: {status}"));
+                }
+                if translation_ready(&client, &base_url).await {
+                    return Ok(());
+                }
+                sleep(Duration::from_millis(250)).await;
+            }
+        })
+        .await
+    });
+
+    match startup {
+        Ok(result) => result?,
+        Err(_) => {
+            // Release the GPU and loopback port before starting the CPU process.
+            if server.child.try_wait().map_err(|error| error.to_string())?.is_none() {
+                server.child.kill().map_err(|error| error.to_string())?;
+            }
+            server.child.wait().map_err(|error| error.to_string())?;
+            return Err("GPUでの起動がタイムアウトしました。".into());
+        }
+    }
+    Ok(server)
 }
 
 fn stop_local_servers(app: &tauri::AppHandle) {
