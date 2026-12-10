@@ -2,9 +2,11 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import type { SpeechLanguageCode } from "@/common/data/speechLanguages";
 import { getSpeechCacheKey, requestSpeech, type SpeechRequest } from "./ttsApi";
 import { useTtsStore } from "./ttsStore";
+import { streamZonosSpeech } from "./zonosApi";
+import { playZonosPcm } from "./zonosPlayback";
 import { getZonosSpeaker } from "./zonosServer";
 
-export type SpeechAudio = Blob;
+export type SpeechAudio = Blob | Float32Array<ArrayBuffer>[];
 type SpeechAudioCache = {
   get: (key: string) => SpeechAudio | undefined;
   set: (key: string, audio: SpeechAudio) => void;
@@ -69,7 +71,27 @@ export function useSpeech(language?: SpeechLanguageCode, cache: SpeechAudioCache
       }
 
       const cacheKey = getSpeechCacheKey(request);
-      let blob = cache.get(cacheKey);
+      const cached = cache.get(cacheKey);
+      if (request.provider === "zonos3" && !(cached instanceof Blob)) {
+        let started = false;
+        try {
+          const chunks = cached ?? streamZonosSpeech(request.speaker, request.text, request.language, signal);
+          const samples = await playZonosPcm(chunks, signal, () => {
+            started = true;
+            if (requestId === requestIdRef.current) setStatus("playing");
+          });
+          if (requestId !== requestIdRef.current) return;
+          if (!cached) cache.set(cacheKey, samples);
+          cleanup();
+          setStatus("idle");
+          return;
+        } catch (cause) {
+          if (started || signal.aborted) throw cause;
+          // Older runtimes and blocked Web Audio can still use the existing WAV path.
+        }
+      }
+
+      let blob = cached instanceof Blob ? cached : undefined;
       if (!blob) {
         blob = await requestSpeech(request, signal);
         signal.throwIfAborted();
