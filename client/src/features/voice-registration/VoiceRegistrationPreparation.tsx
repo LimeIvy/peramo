@@ -110,7 +110,7 @@ export default function VoiceRegistrationPreparation({
   return (
     <div className="space-y-4">
       <h2 className="text-lg font-bold">登録前の準備</h2>
-      <p className="text-sm text-slate-600">マイクを使い、表示される文章を1文ずつ、合計5文読み上げます。</p>
+      <p className="text-sm text-slate-600">マイクを使い、表示される台本を普段の話し方で通して読み上げます。</p>
       <dl className="space-y-2 rounded-button border border-button-border bg-button-muted p-4 text-sm">
         <div className="flex flex-wrap gap-x-3">
           <dt className="text-slate-600">現在の読み上げモデル</dt>

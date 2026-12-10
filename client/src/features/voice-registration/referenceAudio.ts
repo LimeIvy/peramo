@@ -1,8 +1,6 @@
 import type { VoiceTake } from "./voiceCapture";
 
 const SAMPLE_RATE = 44_100;
-const GAP_SAMPLES = SAMPLE_RATE / 5;
-const MAX_REFERENCE_SECONDS = 60;
 const SILENCE_RMS = 0.008;
 
 function trimTake({ samples, sampleRate }: VoiceTake): Float32Array {
@@ -28,18 +26,10 @@ function trimTake({ samples, sampleRate }: VoiceTake): Float32Array {
   return samples.subarray(Math.max(0, first - padding), Math.min(samples.length, last + padding));
 }
 
-export function buildReferenceWav(takes: readonly VoiceTake[]): Uint8Array<ArrayBuffer> {
-  if (takes.length === 0) throw new Error("読み上げ音声がありません。");
-  const clips = takes.map((take) => {
-    const samples = trimTake(take);
-    const length = Math.max(1, Math.round(samples.length * SAMPLE_RATE / take.sampleRate));
-    return { samples, length, ratio: take.sampleRate / SAMPLE_RATE };
-  });
-  const totalSamples = clips.reduce((total, clip) => total + clip.length, 0)
-    + GAP_SAMPLES * (clips.length - 1);
-  if (totalSamples > MAX_REFERENCE_SECONDS * SAMPLE_RATE) {
-    throw new Error("結合した音声が60秒を超えました。録音し直してください。");
-  }
+export function buildReferenceWav(take: VoiceTake): Uint8Array<ArrayBuffer> {
+  const samples = trimTake(take);
+  const ratio = take.sampleRate / SAMPLE_RATE;
+  const totalSamples = Math.max(1, Math.round(samples.length / ratio));
 
   const dataSize = totalSamples * 2;
   const wav = new Uint8Array(44 + dataSize);
@@ -58,18 +48,13 @@ export function buildReferenceWav(takes: readonly VoiceTake[]): Uint8Array<Array
   wav.set(encoder.encode("data"), 36);
   header.setUint32(40, dataSize, true);
 
-  let offset = 44;
-  for (const { samples, length, ratio } of clips) {
-    for (let i = 0; i < length; i++) {
-      const source = Math.min(i * ratio, samples.length - 1);
-      const left = Math.floor(source);
-      const right = Math.min(left + 1, samples.length - 1);
-      const value = samples[left] + (samples[right] - samples[left]) * (source - left);
-      const clamped = Math.max(-1, Math.min(1, value));
-      header.setInt16(offset + i * 2, Math.round(clamped * (clamped < 0 ? 32768 : 32767)), true);
-    }
-    // The zero-filled buffer already contains the silence between recordings.
-    offset += (length + GAP_SAMPLES) * 2;
+  for (let i = 0; i < totalSamples; i++) {
+    const source = Math.min(i * ratio, samples.length - 1);
+    const left = Math.floor(source);
+    const right = Math.min(left + 1, samples.length - 1);
+    const value = samples[left] + (samples[right] - samples[left]) * (source - left);
+    const clamped = Math.max(-1, Math.min(1, value));
+    header.setInt16(44 + i * 2, Math.round(clamped * (clamped < 0 ? 32768 : 32767)), true);
   }
   return wav;
 }

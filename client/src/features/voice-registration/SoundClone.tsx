@@ -9,30 +9,33 @@ import VoiceRegistrationPreparation, {
 } from "./VoiceRegistrationPreparation";
 import VoiceReading from "./VoiceReading";
 import type { VoiceTake } from "./voiceCapture";
+import { pickRecordingScript } from "./challenges";
 
-const steps = ["準備", "読み上げ", "登録"];
+const steps = ["準備", "録音", "登録"];
 
 export default function SoundClone() {
   const [isCreating, setIsCreating] = useState(false);
   const [preparation, setPreparation] = useState<VoiceRegistrationSetup | null>(null);
-  const [takes, setTakes] = useState<VoiceTake[] | null>(null);
+  const [script, setScript] = useState("");
+  const [take, setTake] = useState<VoiceTake | null>(null);
   const [saved, setSaved] = useState<VoiceProfile | null>(null);
-  const activeStep = saved ? steps.length : takes ? 2 : preparation ? 1 : 0;
+  const activeStep = saved ? steps.length : take ? 2 : preparation ? 1 : 0;
 
-  function discardTakes() {
-    setTakes(null);
+  function resetRecording() {
+    setTake(null);
     setPreparation(null);
+    setScript("");
   }
 
   function completeRegistration(profile: VoiceProfile) {
     setSaved(profile);
-    discardTakes();
+    resetRecording();
   }
 
   function returnToList() {
     setIsCreating(false);
     setSaved(null);
-    discardTakes();
+    resetRecording();
   }
 
   if (!isCreating) {
@@ -66,16 +69,20 @@ export default function SoundClone() {
             <p role="status" className="text-sm text-slate-600 wrap-anywhere">{saved.name}</p>
             <AppButton variant="secondary" onPress={returnToList}>一覧に戻る</AppButton>
           </>
-        ) : takes ? (
-          <VoiceProfileRegistration takes={takes} onSaved={completeRegistration} onCancel={discardTakes} />
+        ) : take ? (
+          <VoiceProfileRegistration take={take} onSaved={completeRegistration} onCancel={() => setTake(null)} />
         ) : preparation ? (
           <VoiceReading
             setup={preparation}
-            onComplete={setTakes}
-            onCancel={() => setPreparation(null)}
+            script={script}
+            onComplete={setTake}
+            onCancel={resetRecording}
           />
         ) : (
-          <VoiceRegistrationPreparation onStart={setPreparation} />
+          <VoiceRegistrationPreparation onStart={(setup) => {
+            setScript(pickRecordingScript());
+            setPreparation(setup);
+          }} />
         )}
       </div>
     </section>

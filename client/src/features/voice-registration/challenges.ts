@@ -1,99 +1,37 @@
 import { diffChars } from "diff";
 
-const words = {
-  past: ["昨日", "先週", "今朝", "先月", "この前"],
-  future: ["明日", "来週", "次の休日", "今度の日曜日"],
-  since: ["先月", "去年", "先週", "春休み"],
-  person: ["友達", "家族", "兄弟", "先輩", "知り合い"],
-  place: ["公園", "駅前", "海辺", "近所の広場"],
-  shop: ["商店街のお店", "駅前のお店", "百貨店", "雑貨屋"],
-  restaurant: ["食堂", "レストラン", "駅前のお店", "近所のお店"],
-  dish: ["カレー", "うどん", "ラーメン", "パスタ"],
-  drink: ["紅茶", "コーヒー", "牛乳", "ココア"],
-  gift: ["花束", "お菓子", "手紙", "本", "写真"],
-  product: ["時計", "帽子", "かばん", "靴", "手袋"],
-  belonging: ["財布", "傘", "鍵", "手帳", "定期券"],
-  hobby: ["ダンス", "写真撮影", "スケッチ", "歌の練習"],
-  action: ["本を読む", "絵を描く", "音楽を聴く", "景色を眺める"],
-  weather: ["大雨", "強風", "急な雨", "強い日差し"],
-  appliance: ["パソコン", "扇風機", "テレビ", "電気スタンド"],
-  period: ["三日", "一週間", "一か月", "二週間"],
-  reason: ["仕事の都合", "引っ越し", "学校の予定", "家の用事"],
-  music: ["ジャズ", "クラシック", "ポップス", "昔の歌"],
-  topic: ["映画", "旅行", "音楽", "ゲーム", "動物"],
-};
+const scripts = [
+  "あー、そういえばさ、昨日ちょっとおもろいことあったんだよね。帰りにコンビニに寄ったら、店員さんに傘を渡されてさ。最初は何のことか全然わかんなくて。でも、よく見たら朝ここに置き忘れたやつだったんだよ。自分の傘なのに、先に気づいてもらっちゃった。",
+  "この前さ、久しぶりに友達と朝ごはんを食べに行ったんだ。早起きするのめんどくさいなって思ってたんだけど、お店の前を通ったら焼きたてのパンの匂いがしてさ。結局、帰りにも同じパンを買っちゃった。次の休みも行こうかな。",
+  "うちに小さい観葉植物があるんだけど、ずっと同じところに置いてたんだよね。試しに窓の近くに移したら、数日で新しい葉が出てきてさ。そんなに光が欲しかったのかって、ちょっと申し訳なくなった。今は朝起きると、つい様子を見に行っちゃう。",
+  "昨日、駅まで歩いてたら、道の向こうからずっと手を振ってる人がいてさ。知り合いかなと思って、こっちも手を振ったんだけど、後ろを見たら別の人がいたんだよね。恥ずかしいから、そのまま髪を直すふりをした。たぶん、余計に目立ってたと思う。",
+  "たまにさ、何も予定を入れない休日が欲しくなるんだよね。この前は昼までのんびりして、夕方になってから近所を散歩したんだ。そしたら、いつも通る道に小さな花屋があるのに初めて気づいてさ。急がないと、見えるものもちょっと違うんだなって思った。",
+  "こないだ家でカレーを作ったんだけど、味見したらなんか物足りなくてさ。少しずつ塩を足してたら、気づいたときには結構しょっぱくなってたんだよね。慌てて水を入れたら今度は量が増えちゃって。冷蔵庫を開けるたびに、またカレーと目が合うんだ。",
+  "そうだ、先週見た映画が思ったよりよかったんだよ。最初は途中で眠くなるかなと思ってたんだけど、気づいたらずっと画面を見ててさ。終わってからもすぐには立ち上がれなかった。帰り道でどの場面がよかったか考えてたら、乗るはずの電車を逃しちゃった。",
+  "この前、昔の写真を整理してたら、子どもの頃に使ってた青い傘が写ってたんだ。当時はあの傘が好きで、雨でも外に出るのが楽しみだったんだよね。今は雨だとつい家にいたくなるけどさ。写真を見てたら、久しぶりに雨の音を聞きながら歩きたくなった。",
+  "あのさ、この間バスを待ってたら、隣の人が時刻表を見ながら、今日は日曜だったよねって言うんだ。そこで初めて、平日の時刻をずっと見てたことに気づいてさ。二人で笑ったあと、近くの店で温かいお茶を買った。待ち時間も、なんか悪くなかったな。",
+  "最近、寝る前に少しだけ本を読むようにしてるんだ。最初は三ページくらいで眠くなると思ってたんだけど、この前は続きが気になって止まらなくてさ。時計を見たら、もう夜中の二時だった。今度から、面白そうなところの手前で閉じることにするよ。",
+];
 
-const templates = {
-  喜: [
-    "[past]、[person]から[gift]をもらって嬉しかったです。",
-    "[past]に[place]で久しぶりに[person]に会えました。",
-    "[past]、ずっと欲しかった[product]を[shop]で買えました。",
-    "[person]が作ってくれた[dish]を、[past]おいしくいただきました。",
-    "[since]から続けていた[hobby]を[person]に褒めてもらいました。",
-  ],
-  怒: [
-    "[past]、[place]で[belonging]をなくして困りました。",
-    "[past]に[shop]へ行ったのに、[product]が売り切れていました。",
-    "[past]は[place]でずっと[person]を待っていたのに、来ませんでした。",
-    "せっかく[person]と[place]に行ったのに、[weather]で大変でした。",
-    "[past]、[person]と使っていた[appliance]が急に動かなくなりました。",
-  ],
-  哀: [
-    "[future]に[person]と[place]へ行く予定でしたが、行けなくなりました。",
-    "[past]、大切にしていた[belonging]を[place]に忘れてしまいました。",
-    "[person]と[place]で過ごせるのも、あと[period]だけですね。",
-    "[past]に[restaurant]で楽しみにしていた[dish]が食べられませんでした。",
-    "[since]から楽しんでいた[hobby]も、[reason]で続けられなくなりました。",
-  ],
-  楽: [
-    "[past]は[person]と[place]でゆっくり過ごしました。",
-    "[place]で[drink]を飲みながら[action]のが好きです。",
-    "[past]は[person]と一緒に[hobby]を楽しみました。",
-    "[past]に[place]を散歩しながら[music]を聴いていました。",
-    "[person]と[dish]を食べながら[topic]について話すのは楽しいですね。",
-  ],
-  疑問: [
-    "[future]に[place]で[person]と待ち合わせするのはどうですか？",
-    "[restaurant]で[dish]を食べるなら、[drink]も一緒に頼みますか？",
-    "[future]に[person]と一緒に[hobby]を楽しむのはどうですか？",
-    "[shop]で[product]を買ったら、[place]に持っていきますか？",
-    "[future]は[place]で[action]のも良いと思いませんか？",
-  ],
-};
-
-export type ChallengeGenre = keyof typeof templates;
-
-function choose<T>(choices: readonly T[]): T {
+export function pickRecordingScript() {
   const [random] = crypto.getRandomValues(new Uint32Array(1));
-  return choices[random % choices.length];
-}
-
-export function generateChallenge(previous: ChallengeGenre | null) {
-  const genres = Object.keys(templates) as ChallengeGenre[];
-  const genre = choose(genres.filter((candidate) => candidate !== previous));
-  const template = choose(templates[genre]);
-  return {
-    genre,
-    text: template.replace(/\[(\w+)\]/g, (_, key: keyof typeof words) => choose(words[key])),
-  };
+  return scripts[random % scripts.length];
 }
 
 const thresholds = new Map([
   ["whisper-small", 0.30],
   ["whisper-medium", 0.25],
-  ["whisper-large-v2", 0.20],
+  ["whisper-large-v3-turbo", 0.20],
 ]);
 
 const normalize = (text: string) => text.normalize("NFKC").replace(/[\p{P}\s]/gu, "");
 
-export function verifyTranscript(expected: string, actual: string, modelId: string, responseTimeMs: number) {
+export function verifyTranscript(expected: string, actual: string, modelId: string) {
   const source = normalize(expected);
   const target = normalize(actual);
   const threshold = thresholds.get(modelId);
-  if (!source || !target || threshold === undefined ||
-      !Number.isFinite(responseTimeMs) || responseTimeMs < 0 || responseTimeMs > 5000) {
-    return false;
-  }
+  if (!source || !target || threshold === undefined) return false;
+
   const difference = diffChars(source, target)
     .filter((part) => part.added || part.removed)
     .reduce((sum, part) => sum + part.count, 0);

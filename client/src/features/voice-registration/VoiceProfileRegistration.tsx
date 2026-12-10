@@ -8,12 +8,12 @@ import type { VoiceTake } from "./voiceCapture";
 import { saveVoiceProfile, type VoiceProfile } from "./voiceProfiles";
 
 type VoiceProfileRegistrationProps = {
-  takes: VoiceTake[];
+  take: VoiceTake;
   onSaved: (profile: VoiceProfile) => void;
   onCancel: () => void;
 };
 
-export default function VoiceProfileRegistration({ takes, onSaved, onCancel }: VoiceProfileRegistrationProps) {
+export default function VoiceProfileRegistration({ take, onSaved, onCancel }: VoiceProfileRegistrationProps) {
   const [name, setName] = useState("");
   const [isSaving, setIsSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -40,7 +40,7 @@ export default function VoiceProfileRegistration({ takes, onSaved, onCancel }: V
     try {
       const { baseUrl } = await getReadyZonos();
       signal.throwIfAborted();
-      const embedding = await extractZonosEmbedding(baseUrl, trimmedName, buildReferenceWav(takes), signal);
+      const embedding = await extractZonosEmbedding(baseUrl, trimmedName, buildReferenceWav(take), signal);
       signal.throwIfAborted();
       const profile = await saveVoiceProfile(trimmedName, embedding);
       if (!controller.signal.aborted) onSaved(profile);
@@ -59,7 +59,6 @@ export default function VoiceProfileRegistration({ takes, onSaved, onCancel }: V
   return (
     <form className="space-y-4" onSubmit={(event) => void register(event)}>
       <h2 className="text-lg font-bold">音声プロファイルを登録</h2>
-      <p className="text-sm text-slate-600">{takes.length}文の読み上げを確認しました。</p>
       <div className="space-y-2">
         <label className="block text-sm font-semibold" htmlFor="voice-profile-name">プロファイル名</label>
         <input
@@ -87,7 +86,7 @@ export default function VoiceProfileRegistration({ takes, onSaved, onCancel }: V
       {error && <p role="alert" className="text-sm text-red-700 wrap-anywhere">{error}</p>}
       <div className="flex flex-wrap gap-3">
         <AppButton type="submit" isDisabled={!name.trim() || isSaving}>登録して保存</AppButton>
-        <AppButton type="button" variant="secondary" isDisabled={isSaving} onPress={onCancel}>録音を破棄して戻る</AppButton>
+        <AppButton type="button" variant="secondary" isDisabled={isSaving} onPress={onCancel}>録り直す</AppButton>
       </div>
     </form>
   );

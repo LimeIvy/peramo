@@ -7,25 +7,29 @@ export type VoiceTake = {
 
 type VoiceReadResult = {
   transcript: string;
-  responseTimeMs: number;
   samples: number[];
   sampleRate: number;
 };
 
 type VoiceCaptureStatus = {
   level: number;
-  speechStarted: boolean;
+  elapsedSeconds: number;
   expired: boolean;
+};
+
+type VoiceTranscriptPreview = {
+  frameCount: number;
+  transcript: string | null;
 };
 
 export const startVoiceCapture = (captureId: string, deviceId: string, modelId?: string) =>
   invoke<void>("start_voice_capture", { captureId, deviceId, modelId });
 
-export const markVoicePrompt = (captureId: string) =>
-  invoke<void>("mark_voice_prompt", { captureId });
-
 export const getVoiceCaptureStatus = (captureId: string) =>
   invoke<VoiceCaptureStatus>("get_voice_capture_status", { captureId });
+
+export const previewVoiceCapture = (captureId: string, afterFrameCount: number) =>
+  invoke<VoiceTranscriptPreview | null>("preview_voice_capture", { captureId, afterFrameCount });
 
 export const finishVoiceCapture = (captureId: string) =>
   invoke<VoiceReadResult | null>("finish_voice_capture", { captureId });

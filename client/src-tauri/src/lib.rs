@@ -278,8 +278,8 @@ pub fn run() {
             recorder::start_recording,
             recorder::stop_recording,
             recorder::voice_capture::start_voice_capture,
-            recorder::voice_capture::mark_voice_prompt,
             recorder::voice_capture::get_voice_capture_status,
+            recorder::voice_capture::preview_voice_capture,
             recorder::voice_capture::finish_voice_capture,
             recorder::voice_capture::cancel_voice_capture,
             voice_profiles::save_voice_profile,
@@ -297,6 +297,12 @@ pub fn run() {
             updater::install_app_update,
         ])
         .setup(|app| {
+            #[cfg(all(windows, feature = "whisper-cuda"))]
+            if let Ok(data_dir) = app.path().app_local_data_dir() {
+                recorder::whisper_cuda::set_runtime_directory(
+                    data_dir.join(zonos_install::CUDA_RUNTIME_SUBDIR),
+                );
+            }
             if cfg!(debug_assertions) {
                 app.handle().plugin(
                     tauri_plugin_log::Builder::default()
