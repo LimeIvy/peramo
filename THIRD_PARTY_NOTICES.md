@@ -13,7 +13,7 @@ PeramoのWindows配布物に含まれる第三者コンポーネントと、ア�
 | React・HeroUIなどのフロントエンドライブラリ | ReactはMIT、HeroUI 3.2.7はApache 2.0です。ライセンス収集スクリプトが依存パッケージごとの名称、バージョン、文書、入手先をまとめます。 [React](https://github.com/react/react/blob/main/LICENSE) · [HeroUI](https://github.com/heroui-inc/heroui/blob/v3.2.7/LICENSE) · [npmの依存関係](client/package-lock.json) |
 | フォント・アイコン・国旗 | Noto Sans CJK JPはSIL Open Font License 1.1です。Font Awesome FreeのアイコンはCC BY 4.0、Flagpediaの国旗画像はパブリックドメインです。 [ライセンス文書と出典](client/scripts/third-party/assets.txt) |
 | NSIS・TauriのNSISプラグイン・WebView2 SDKのローダー | NSIS本体にはzlib/libpng、プラグインやローダーには各コンポーネントのライセンスが適用されます。WebView2ランタイムは必要に応じてMicrosoftから取得します。 [ライセンス文書](client/scripts/third-party/installer.txt) · [WebView2の配布仕様](https://learn.microsoft.com/ja-jp/microsoft-edge/webview2/concepts/distribution) |
-| NVIDIA CUDAランタイム・cuBLAS・cuBLAS Lt | ZONOS3のGPU処理に使うDLLです。同梱のCUDA 13.5 Toolkit EULAと補足のAttachment Aが再配布条件を定めています。 [NVIDIAの配布条件と再配布対象一覧](https://docs.nvidia.com/cuda/archive/13.5.0/eula/index.html#attachment-a) |
+| NVIDIA CUDAランタイム・cuBLAS・cuBLAS Lt | Windows版のWhisperにはCUDAランタイムを静的リンクします。cuBLASとcuBLAS Ltは、ZONOS3ランタイムのDLLをWhisperでも利用します。アプリとZONOS3ランタイムには、それぞれビルド時に使用したCUDA ToolkitのEULAを同梱します。 [NVIDIAの配布条件と再配布対象一覧](https://docs.nvidia.com/cuda/archive/13.5.0/eula/index.html#attachment-a) |
 | FFmpeg 9.1 | ZONOS3の音声入力に使用する独立した実行ファイルです。同梱ビルドにはGNU LGPL v3以降が適用されます。対応ソース、ビルド手順、著作権表示は[下記](#ffmpegの対応ソース)を参照してください。 [FFmpegの配布条件](https://ffmpeg.org/legal.html) |
 
 配布版のインストール先にある `licenses/` で、著作権表示やライセンス本文、パッケージのソース入手先を確認できます。開発環境では、依存関係を用意したうえで `client/` から `npm run prepare:licenses` を実行すると、配布用文書が `client/public/third-party-licenses/` に生成されます。 [収集スクリプト](client/scripts/prepare-third-party-licenses.mjs)

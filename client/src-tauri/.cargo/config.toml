@@ -1,0 +1,2 @@
+[env]
+CMAKE_CUDA_FLAGS = "-Xcompiler=/utf-8"

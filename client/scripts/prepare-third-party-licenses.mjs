@@ -156,8 +156,11 @@ const assets = group("assets", "Fonts and icons");
 assets("font-and-icons.txt", "Noto Sans CJK JP, Font Awesome and flags", readText(join(upstream, "assets.txt")));
 
 const runtimeNotices = join(client, "src-tauri", "runtimes", "zonos3", "licenses");
+const buildCudaToolkit = process.platform === "win32" ? process.env.CUDA_PATH : undefined;
 for (const [directory, id, title] of [["FFmpeg", "ffmpeg", "FFmpeg"], ["CUDA", "cuda", "NVIDIA CUDA"]]) {
-  const path = join(runtimeNotices, directory);
+  const path = directory === "CUDA" && buildCudaToolkit && existsSync(join(buildCudaToolkit, "EULA.txt"))
+    ? buildCudaToolkit
+    : join(runtimeNotices, directory);
   if (!existsSync(path)) continue;
   const addDocument = group(id, title);
   for (const filename of readdirSync(path).sort()) {

@@ -199,7 +199,7 @@ fn spawn_server(data_dir: &Path) -> Result<(Child, u16), String> {
         return Err("このZONOS3ランタイムはWindows x64用です。".into());
     }
 
-    let runtime = data_dir.join("runtimes/zonos3/windows-x64-cuda");
+    let runtime = data_dir.join(crate::zonos_install::CUDA_RUNTIME_SUBDIR);
     let models = data_dir.join("models/zonos3");
     let exe = runtime.join("zonos3-server.exe");
     let ffmpeg = runtime.join("ffmpeg.exe");

@@ -17,6 +17,7 @@ const { target_directory: targetDir } = JSON.parse(execFileSync(
 const buildDir = join(targetDir, target ?? "", "release", "build");
 const cFlags = "/O2 /MD /DNDEBUG";
 const cxxFlags = `${cFlags} /utf-8`;
+const cudaArchitectures = process.env.CMAKE_CUDA_ARCHITECTURES ?? "75-virtual;89-real;89-virtual";
 
 // whisper-rs-sys does not rerun when these CMake variables change.
 const cachedBuilds = existsSync(buildDir) ? readdirSync(buildDir) : [];
@@ -25,8 +26,11 @@ const staleWhisper = cachedBuilds.some((dir) => {
   const cache = join(buildDir, dir, "out", "build", "CMakeCache.txt");
   if (!existsSync(cache)) return false;
   const config = readFileSync(cache, "utf8").split(/\r?\n/);
+  const staleCuda = config.includes("GGML_CUDA:BOOL=ON")
+    && !config.some((entry) => /^CMAKE_CUDA_ARCHITECTURES:[^=]+=(.*)$/.exec(entry)?.[1] === cudaArchitectures);
   return !config.includes(`CMAKE_C_FLAGS_RELEASE:STRING=${cFlags}`)
-    || !config.includes(`CMAKE_CXX_FLAGS_RELEASE:STRING=${cxxFlags}`);
+    || !config.includes(`CMAKE_CXX_FLAGS_RELEASE:STRING=${cxxFlags}`)
+    || staleCuda;
 });
 if (staleWhisper) {
   const cleanArgs = ["clean", "--release", "-p", "whisper-rs-sys"];
@@ -44,6 +48,7 @@ const bundled = spawnSync(process.execPath, [
     ...process.env,
     CMAKE_C_FLAGS_RELEASE: cFlags,
     CMAKE_CXX_FLAGS_RELEASE: cxxFlags,
+    CMAKE_CUDA_ARCHITECTURES: cudaArchitectures,
   },
 });
 if (bundled.error) throw bundled.error;

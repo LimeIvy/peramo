@@ -4,7 +4,7 @@ use cpal::{
     SampleFormat,
 };
 use serde::Serialize;
-use std::sync::{Arc, Mutex, atomic::{AtomicU64, Ordering}};
+use std::sync::{Arc, Mutex, TryLockError, atomic::{AtomicU64, Ordering}};
 use std::path::{Path, PathBuf};
 use whisper_rs::{
     FullParams,
@@ -14,9 +14,24 @@ use whisper_rs::{
 };
 
 pub(crate) mod voice_capture;
+#[cfg(all(windows, feature = "whisper-cuda"))]
+pub(crate) mod whisper_cuda;
 
-static WHISPER_MODEL: Mutex<Option<(PathBuf, WhisperContext)>> = Mutex::new(None);
+static WHISPER_MODEL: Mutex<Option<LoadedWhisperModel>> = Mutex::new(None);
 static WHISPER_WARMUP_REQUEST: AtomicU64 = AtomicU64::new(0);
+
+struct LoadedWhisperModel {
+    path: PathBuf,
+    context: WhisperContext,
+    backend: WhisperBackend,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum WhisperBackend {
+    Cpu,
+    Cuda,
+    CpuFallback,
+}
 
 #[tauri::command]
 pub async fn warm_up_whisper(app: tauri::AppHandle, model_id: Option<String>) -> Result<String, String> {
@@ -25,26 +40,61 @@ pub async fn warm_up_whisper(app: tauri::AppHandle, model_id: Option<String>) ->
     tauri::async_runtime::spawn_blocking(move || {
         let mut model = WHISPER_MODEL.lock().map_err(|error| error.to_string())?;
         if WHISPER_WARMUP_REQUEST.load(Ordering::Relaxed) == request {
-            get_whisper_context(&mut model, &path)?;
+            get_whisper_model(&mut model, &path)?;
         }
         Ok(id)
     }).await.map_err(|error| error.to_string())?
 }
 
-fn get_whisper_context<'a>(
-    cache: &'a mut Option<(PathBuf, WhisperContext)>,
+fn should_use_whisper_gpu() -> bool {
+    if !cfg!(feature = "whisper-cuda")
+        || std::env::var_os("PERAMO_WHISPER_DEVICE").as_deref() == Some("cpu".as_ref())
+    {
+        return false;
+    }
+    #[cfg(all(windows, feature = "whisper-cuda"))]
+    return whisper_cuda::runtime_available();
+    #[cfg(not(all(windows, feature = "whisper-cuda")))]
+    true
+}
+
+fn load_whisper_model(path: &Path, backend: WhisperBackend) -> Result<LoadedWhisperModel, String> {
+    let mut parameters = WhisperContextParameters::default();
+    parameters.use_gpu(backend == WhisperBackend::Cuda);
+    let context = WhisperContext::new_with_params(path, parameters)
+        .map_err(|error| format!("Whisperモデルの読み込みに失敗しました: {error}"))?;
+    Ok(LoadedWhisperModel {
+        path: path.to_owned(),
+        context,
+        backend,
+    })
+}
+
+fn get_whisper_model<'a>(
+    cache: &'a mut Option<LoadedWhisperModel>,
     path: &Path,
-) -> Result<&'a WhisperContext, String> {
-    if cache.as_ref().is_none_or(|(loaded, _)| loaded != path) {
+) -> Result<&'a LoadedWhisperModel, String> {
+    let prefer_gpu = should_use_whisper_gpu();
+    if cache.as_ref().is_none_or(|model| {
+        let gpu_previously_available = model.backend != WhisperBackend::Cpu;
+        model.path != path || gpu_previously_available != prefer_gpu
+    }) {
         // 古いモデルを先に解放して、モデル切り替えでメモリを二重に使わない。
         *cache = None;
-        let mut parameters = WhisperContextParameters::default();
-        parameters.use_gpu(false);
-        let context = WhisperContext::new_with_params(path, parameters)
-            .map_err(|error| format!("Whisperモデルの読み込みに失敗しました: {error}"))?;
-        *cache = Some((path.to_owned(), context));
+        let loaded = if prefer_gpu {
+            match load_whisper_model(path, WhisperBackend::Cuda) {
+                Ok(model) => model,
+                Err(error) => {
+                    log::warn!("WhisperのGPUモデルを読み込めなかったためCPUで再試行します: {error}");
+                    load_whisper_model(path, WhisperBackend::CpuFallback)?
+                }
+            }
+        } else {
+            load_whisper_model(path, WhisperBackend::Cpu)?
+        };
+        *cache = Some(loaded);
     }
-    cache.as_ref().map(|(_, context)| context).ok_or_else(|| "Whisperモデルを取得できませんでした。".into())
+    cache.as_ref().ok_or_else(|| "Whisperモデルを取得できませんでした。".into())
 }
 
 #[derive(Default)]
@@ -492,13 +542,51 @@ fn normalize_language_code(locale: &str) -> Result<String, String> {
 }
 
 fn transcribe(audio: &[f32], locale: &str, model_path: &Path) -> Result<String, String> {
+    let mut cache = WHISPER_MODEL.lock().map_err(|error| error.to_string())?;
+    transcribe_with_model(audio, locale, model_path, &mut cache, 0)
+}
+
+fn preview_transcript(audio: &[f32], model_path: &Path) -> Result<Option<String>, String> {
+    let mut cache = match WHISPER_MODEL.try_lock() {
+        Ok(cache) => cache,
+        Err(TryLockError::WouldBlock) => return Ok(None),
+        Err(error) => return Err(error.to_string()),
+    };
+    // Whisper uses 20 ms per audio context step. Keep two seconds of padding for drafts.
+    let audio_context = (audio.len().div_ceil(320) + 100).min(1500) as i32;
+    transcribe_with_model(audio, "ja", model_path, &mut cache, audio_context).map(Some)
+}
+
+fn transcribe_with_model(
+    audio: &[f32],
+    locale: &str,
+    model_path: &Path,
+    cache: &mut Option<LoadedWhisperModel>,
+    audio_context: i32,
+) -> Result<String, String> {
     if audio.is_empty() {
         return Err("音声データが空です".into());
     }
 
-    let mut cache = WHISPER_MODEL.lock().map_err(|error| error.to_string())?;
-    let context = get_whisper_context(&mut cache, model_path)?;
+    let language = normalize_language_code(locale)?;
+    let model = get_whisper_model(cache, model_path)?;
+    match run_whisper(&model.context, audio, &language, audio_context) {
+        Err(error) if model.backend == WhisperBackend::Cuda => {
+            log::warn!("WhisperのGPU認識に失敗したためCPUで再試行します: {error}");
+            *cache = None;
+            let model = cache.insert(load_whisper_model(model_path, WhisperBackend::CpuFallback)?);
+            run_whisper(&model.context, audio, &language, audio_context)
+        }
+        result => result,
+    }
+}
 
+fn run_whisper(
+    context: &WhisperContext,
+    audio: &[f32],
+    language: &str,
+    audio_context: i32,
+) -> Result<String, String> {
     let mut state = context
         .create_state()
         .map_err(|error| {
@@ -509,17 +597,18 @@ fn transcribe(audio: &[f32], locale: &str, model_path: &Path) -> Result<String, 
         SamplingStrategy::Greedy { best_of: 1 },
     );
 
-    let language = normalize_language_code(locale)?;
-
     // 翻訳せず、話した言語のまま文字にする
     parameters.set_translate(false);
 
     // 日本語・英語などを自動判定する
     parameters.set_language(None);
-    parameters.set_language(Some(&language));
+    parameters.set_language(Some(language));
     parameters.set_detect_language(false);
 
     parameters.set_n_threads(4);
+    if audio_context > 0 {
+        parameters.set_audio_ctx(audio_context);
+    }
     parameters.set_print_special(false);
     parameters.set_print_progress(false);
     parameters.set_print_realtime(false);

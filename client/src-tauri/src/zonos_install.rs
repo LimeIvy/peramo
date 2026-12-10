@@ -11,6 +11,9 @@ pub async fn install_zonos(app: tauri::AppHandle) -> Result<(), String> {
 }
 
 #[cfg(windows)]
+pub(crate) const CUDA_RUNTIME_SUBDIR: &str = "runtimes/zonos3/windows-x64-cuda";
+
+#[cfg(windows)]
 pub(crate) const RUNTIME_FILES: [&str; 9] = [
     "ffmpeg.exe",
     "ggml.dll",
@@ -25,7 +28,7 @@ pub(crate) const RUNTIME_FILES: [&str; 9] = [
 
 #[cfg(windows)]
 mod windows {
-    use super::RUNTIME_FILES;
+    use super::{CUDA_RUNTIME_SUBDIR, RUNTIME_FILES};
     use crate::model_manager::{DownloadVerification, download_file, report_download_progress};
     use serde::Deserialize;
     use std::{fs, io, path::Path, time::Duration};
@@ -179,7 +182,7 @@ mod windows {
             .app_local_data_dir()
             .map_err(|error| error.to_string())?;
         let runtimes = data.join("runtimes/zonos3");
-        let runtime = runtimes.join("windows-x64-cuda");
+        let runtime = data.join(CUDA_RUNTIME_SUBDIR);
         let client = reqwest::Client::builder()
             .user_agent("Peramo/zonos-install")
             .https_only(true)

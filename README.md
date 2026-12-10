@@ -37,6 +37,16 @@ npm run tauri -- dev
 
 UIだけを確認する場合は `client/` で `npm run dev` を実行します。コンポーネントを確認するには `npm run storybook` を使います。CosyVoiceの開発時の既定接続先は `http://127.0.0.1:8000` です。接続先はクライアントの `VITE_TTS_API_URL` で変更できます。 [読み上げAPIの実装](server/app/api/tts.py)
 
+### WindowsでWhisperをCUDAで動かす
+
+Windows版の開発起動とインストーラービルドには、CUDA Toolkit 13を用意してください。`CUDA_PATH` はインストール先を指す必要があります。`client/` から通常どおり起動するとWhisperのCUDA対応が有効になります。
+
+```powershell
+npm run tauri -- dev
+```
+
+実行時は対応するNVIDIA GPUを優先します。Peramoが取得済みのZONOS3ランタイムか、`CUDA_PATH` が指すCUDA ToolkitからcuBLASを読み込みます。ランタイムが利用できない場合や、WhisperがGPUでの読み込み・認識エラーを返した場合はCPUを使います。CPUを指定して起動するには、起動前に `$env:PERAMO_WHISPER_DEVICE = "cpu"` を設定します。
+
 ### Windows用インストーラーを作る
 
 ```powershell
