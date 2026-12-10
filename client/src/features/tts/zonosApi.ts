@@ -2,6 +2,8 @@ import { getSpeechLanguage, type SpeechLanguageCode } from "@/common/data/speech
 import { bytesToBase64 } from "@/common/lib/base64";
 
 const SPEAKER_CFG_SCALE = 1.5;
+// Reduce extra speech after Japanese text. This value can truncate English speech.
+const JAPANESE_GENERATION_TEMPERATURE = 0.55;
 
 export type ZonosSpeaker = {
   baseUrl: string;
@@ -104,6 +106,7 @@ export async function generateZonosSpeech(
 ): Promise<Blob> {
   const trimmedText = text.trim();
   if (!trimmedText) throw new Error("読み上げる文章がありません。");
+  const zonosLanguage = getSpeechLanguage(language).zonos;
 
   const response = await requestZonos(
     speaker.baseUrl,
@@ -111,10 +114,11 @@ export async function generateZonosSpeech(
     speaker.sessionId,
     {
       text: trimmedText,
-      language: getSpeechLanguage(language).zonos,
+      language: zonosLanguage,
       speaker_mode: "embedding",
       speaker_embedding_id: speaker.speakerId,
       speaker_cfg_scale: SPEAKER_CFG_SCALE,
+      ...(zonosLanguage === "ja" && { temperature: JAPANESE_GENERATION_TEMPERATURE }),
       stream: false,
       format: "wav",
     },

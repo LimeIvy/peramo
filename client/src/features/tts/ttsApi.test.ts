@@ -53,19 +53,23 @@ it("uses the CosyVoice endpoint for the cloud provider", async () => {
   }));
 });
 
-it("generates WAV from ZONOS3 with the translated language and registered speaker", async () => {
+it.each([
+  { language: "en-US", zonosLanguage: "en_us", sampling: {} },
+  { language: "ja-JP", zonosLanguage: "ja", sampling: { temperature: 0.55 } },
+] as const)("generates ZONOS3 WAV for $language with the registered speaker", async ({ language, zonosLanguage, sampling }) => {
   const wav = new Blob([new Uint8Array(50)], { type: "audio/wav" });
   const fetchMock = vi.fn().mockResolvedValue(new Response(wav));
   vi.stubGlobal("fetch", fetchMock);
   const { signal } = new AbortController();
 
-  await expect(requestSpeech(zonosRequest, signal)).resolves.toMatchObject({ size: 50, type: "audio/wav" });
+  await expect(requestSpeech({ ...zonosRequest, language }, signal)).resolves.toMatchObject({ size: 50, type: "audio/wav" });
   expect(fetchMock).toHaveBeenCalledWith("http://127.0.0.1:1919/v2/generate", {
     method: "POST",
     headers: { "Content-Type": "application/json", "X-TTS-Session-ID": "zonos-session" },
     body: JSON.stringify({
-      text: "hello", language: "en_us", speaker_mode: "embedding",
-      speaker_embedding_id: "zonos-speaker", speaker_cfg_scale: 1.5, stream: false, format: "wav",
+      text: "hello", language: zonosLanguage, speaker_mode: "embedding",
+      speaker_embedding_id: "zonos-speaker", speaker_cfg_scale: 1.5, ...sampling,
+      stream: false, format: "wav",
     }),
     signal,
   });
