@@ -5,7 +5,7 @@ import WhisperModelList from "@/features/stt/WhisperModelList";
 const models = [
   { id: "whisper-small", name: "Whisper Small", downloaded: false, sizeBytes: 487_601_967 },
   { id: "whisper-medium", name: "Whisper Medium", downloaded: false, sizeBytes: 1_533_763_059 },
-  { id: "whisper-large-v2", name: "Whisper Large v2", downloaded: false, sizeBytes: 3_094_623_691 },
+  { id: "whisper-large-v3-turbo", name: "Whisper Large v3 Turbo", downloaded: false, sizeBytes: 1_624_555_275 },
 ];
 
 const meta = {

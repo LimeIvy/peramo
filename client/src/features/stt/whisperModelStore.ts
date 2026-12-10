@@ -22,6 +22,13 @@ export const useWhisperModelSelection = create<WhisperModelSelection>()(
     {
       name: "whisper-model-settings",
       storage: createJSONStorage(() => localStorage),
+      version: 1,
+      migrate: (persisted) => {
+        const previous = persisted as Partial<WhisperModelSelection> | null;
+        const modelId = previous?.selectedModelId;
+        // Let startup select an installed model if the previous choice was removed.
+        return { selectedModelId: modelId === "whisper-large-v2" ? null : modelId ?? null };
+      },
     },
   ),
 );

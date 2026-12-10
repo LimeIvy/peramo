@@ -47,12 +47,12 @@ const WHISPER_MODELS: [WhisperModel; 3] = [
         },
     },
     WhisperModel {
-        id: "whisper-large-v2",
-        name: "Whisper Large v2",
-        file_name: "ggml-large-v2.bin",
+        id: "whisper-large-v3-turbo",
+        name: "Whisper Large v3 Turbo",
+        file_name: "ggml-large-v3-turbo.bin",
         verification: DownloadVerification {
-            size_bytes: 3_094_623_691,
-            sha256: "9a423fe4d40c82774b6af34115b8b935f34152246eb19e80e376071d3f999487",
+            size_bytes: 1_624_555_275,
+            sha256: "1fc70f774d38eb169993ac391eea357ef47c88757ef72ee5943879b7e8e2bc69",
         },
     },
 ];
@@ -434,7 +434,7 @@ mod tests {
             [
                 ("whisper-small", Some(487_601_967), false),
                 ("whisper-medium", Some(1_533_763_059), false),
-                ("whisper-large-v2", Some(3_094_623_691), false),
+                ("whisper-large-v3-turbo", Some(1_624_555_275), false),
             ],
         );
     }
