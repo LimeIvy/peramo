@@ -32,6 +32,7 @@ export default function AppButton({
   return (
     <motion.span
       className="inline-flex"
+      tabIndex={-1}
       whileHover={
         isAnimating ? { filter: "brightness(1.05)" } : undefined
       }
