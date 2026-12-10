@@ -1,0 +1,35 @@
+import { ChevronRight } from "lucide-react";
+import { getSpeechLanguage, type SpeechLanguageCode } from "@/common/data/speechLanguages";
+
+export type StudyCandidate = {
+  id: string;
+  sourceText: string;
+  sourceLanguage: SpeechLanguageCode;
+  targetLanguage: SpeechLanguageCode;
+};
+
+export type StudyCandidateRowProps = {
+  candidate: StudyCandidate;
+  onSelect: (id: string) => void;
+};
+
+export function StudyCandidateRow({ candidate, onSelect }: StudyCandidateRowProps) {
+  return (
+    <button
+      type="button"
+      className="group flex w-full cursor-pointer items-center gap-3 rounded-button border border-button-border bg-button-surface p-4 text-left transition-[border-color,box-shadow] hover:border-button-text/30 hover:shadow-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-button-text motion-reduce:transition-none"
+      onClick={(event) => {
+        event.currentTarget.focus({ preventScroll: true });
+        onSelect(candidate.id);
+      }}
+    >
+      <span className="min-w-0 flex-1">
+        <span lang={candidate.sourceLanguage} className="block wrap-anywhere leading-relaxed font-semibold">
+          {candidate.sourceText}
+        </span>
+        <span className="mt-1 block text-sm text-button-text/75">{getSpeechLanguage(candidate.targetLanguage).name}</span>
+      </span>
+      <ChevronRight aria-hidden="true" className="size-4 shrink-0 text-button-text/70 group-hover:text-button-text motion-safe:transition-transform motion-safe:group-hover:translate-x-0.5" />
+    </button>
+  );
+}
