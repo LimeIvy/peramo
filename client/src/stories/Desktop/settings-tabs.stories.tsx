@@ -1,3 +1,4 @@
+import OutputSettings from "@/features/settings/OutputSettings";
 import { composeStory, type Meta, type StoryObj } from "@storybook/react-vite";
 import { useState } from "react";
 import MicSelect from "@/common/components/MicSelect";
@@ -50,6 +51,7 @@ function SettingsExample({ defaultSelectedKey, zonos, update, showTerms }: {
             <AppInformationSettings locale={locale} version="0.1.1" loadTerms={showTerms ? loadExampleTerms : loadNoTerms} />
           </>
         )}
+        outputs={<OutputSettings locale={locale} sampleDevices={[{ deviceId: "cable", label: "CABLE Input (VB-Audio Virtual Cable)" }, { deviceId: "headphones", label: "ヘッドホン" }]} />}
         devices={<DeviceExample locale={locale} />}
         transcription={<div lang="ja"><InstalledWhisperModels /></div>}
         speechExtras={zonos && provider === "zonos3" && <ZonosPreparation state={zonos} locale={locale} onRetry={() => {}} />}

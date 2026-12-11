@@ -1,5 +1,6 @@
 import LanguageSelect from "@/common/components/LanguageSelect";
 import AudioSettings from "@/features/stt/AudioSettings";
+import { useOtherAudioCapture } from "@/features/stt/useOtherAudioCapture";
 import { Translation } from "@/features/translation/Translation";
 import { useLanguageStore } from "@/features/translation/languageStore";
 import { ArrowRightLeft } from "lucide-react";
@@ -20,6 +21,7 @@ export default function Conversation() {
   const setTargetLanguage = useLanguageStore(
     (state) => state.setTargetLanguage,
   );
+  const otherAudio = useOtherAudioCapture(targetLanguage, sourceLanguage);
 
   return (
     <div className="flex h-screen flex-col overflow-hidden bg-slate-50">
@@ -45,6 +47,9 @@ export default function Conversation() {
             targetLanguage={targetLanguage}
             interimText=""
           />
+          {otherAudio.enabled && otherAudio.notice && (
+            <p role="alert" className="mx-auto mt-2 max-w-md text-sm text-red-700">{otherAudio.notice}</p>
+          )}
         </div>
       </main>
 

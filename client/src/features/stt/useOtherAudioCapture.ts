@@ -1,0 +1,86 @@
+import { invoke, isTauri } from "@tauri-apps/api/core";
+import { useEffect, useState } from "react";
+import { getSpeechLanguage, type SpeechLanguageCode } from "@/common/data/speechLanguages";
+import { useTranslationStore } from "@/features/translation/translationStore";
+import { getMonitorOutput } from "@/features/tts/speechOutputs";
+import { useWhisperModelSelection } from "./whisperModelStore";
+
+type OutputTranscript = { text: string; overflow: boolean };
+
+// Route changes may overlap with opening a WASAPI stream.
+let captureLifecycle = Promise.resolve();
+
+function queueCaptureChange(change: () => Promise<void>) {
+  const next = captureLifecycle.then(change);
+  captureLifecycle = next.catch(() => {});
+  return next;
+}
+
+export function useOtherAudioCapture(sourceLanguage: SpeechLanguageCode, targetLanguage: SpeechLanguageCode) {
+  const enabled = isTauri() && localStorage.getItem("otherAudioCaptureEnabled") === "true";
+  const device = getMonitorOutput();
+  const modelId = useWhisperModelSelection((state) => state.selectedModelId);
+  const [notice, setNotice] = useState<string | null>(null);
+  const [deviceRevision, setDeviceRevision] = useState(0);
+
+  useEffect(() => {
+    if (!enabled) return;
+    const refresh = () => setDeviceRevision((revision) => revision + 1);
+    navigator.mediaDevices?.addEventListener("devicechange", refresh);
+    return () => navigator.mediaDevices?.removeEventListener("devicechange", refresh);
+  }, [enabled]);
+
+  useEffect(() => {
+    if (!enabled) return;
+    const sessionId = crypto.randomUUID();
+    let active = true;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const stop = () => queueCaptureChange(() => invoke("stop_output_capture", { sessionId })).catch(console.error);
+
+    async function poll() {
+      try {
+        const result = await invoke<OutputTranscript | null>("transcribe_output_capture", {
+          sessionId,
+          language: getSpeechLanguage(sourceLanguage).whisper,
+        });
+        if (!active) return;
+        if (result?.text.trim()) {
+          useTranslationStore.getState().addSegment(result.text, "other", { sourceLanguage, targetLanguage });
+        }
+        if (result?.overflow) setNotice("文字起こしが追いつかず、一部の相手音声を取り込めませんでした。");
+        timer = setTimeout(() => void poll(), 250);
+      } catch (error) {
+        if (active) setNotice(String(error));
+        void stop();
+      }
+    }
+
+    async function start() {
+      try {
+        let label: string | null = null;
+        if (device !== "default") {
+          const devices = await navigator.mediaDevices.enumerateDevices();
+          label = devices.find((item) => item.kind === "audiooutput" && item.deviceId === device)?.label ?? null;
+          if (!label) throw new Error("相手の音声を取り込むデバイスが見つかりません。設定のデバイス一覧を確認してください。");
+        }
+        await queueCaptureChange(async () => {
+          if (active) await invoke("start_output_capture", { sessionId, label, modelId });
+        });
+        if (!active) return;
+        setNotice(null);
+        void poll();
+      } catch (error) {
+        if (active) setNotice(String(error));
+      }
+    }
+
+    void start();
+    return () => {
+      active = false;
+      clearTimeout(timer);
+      void stop();
+    };
+  }, [device, deviceRevision, enabled, modelId, sourceLanguage, targetLanguage]);
+
+  return { enabled, notice };
+}

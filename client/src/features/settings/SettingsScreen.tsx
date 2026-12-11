@@ -3,6 +3,7 @@ import { useId, type ReactNode } from "react";
 import RadioGroup from "@/common/components/ui/radio-group";
 import type { UiLocale } from "@/common/stores/uiLocaleStore";
 import type { TtsProvider } from "@/features/tts/ttsStore";
+import OutputSettings from "./OutputSettings";
 import SettingsTabs, { type SettingsSection } from "./SettingsTabs";
 
 const languages: { id: UiLocale; name: string }[] = [
@@ -41,6 +42,7 @@ type SettingsScreenProps = {
   provider: TtsProvider;
   onProviderChange: (provider: TtsProvider) => void;
   devices: ReactNode;
+  outputs?: ReactNode;
   transcription: ReactNode;
   generalExtras?: ReactNode;
   speechExtras?: ReactNode;
@@ -53,6 +55,7 @@ export default function SettingsScreen({
   provider,
   onProviderChange,
   devices,
+  outputs,
   transcription,
   generalExtras,
   speechExtras,
@@ -101,10 +104,13 @@ export default function SettingsScreen({
               </div>
             ),
             devices: (
+              <div className="space-y-4">
               <section className={cardClass}>
                 <h2 className="text-base font-bold">{text.inputDevice}</h2>
                 {devices}
               </section>
+              {outputs ?? <OutputSettings locale={locale} />}
+              </div>
             ),
             transcription,
             speech: (

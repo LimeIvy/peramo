@@ -14,6 +14,7 @@ use whisper_rs::{
 };
 
 pub(crate) mod voice_capture;
+pub(crate) mod output_capture;
 #[cfg(all(windows, feature = "whisper-cuda"))]
 pub(crate) mod whisper_cuda;
 
@@ -151,9 +152,14 @@ pub fn start_recording(
     device_id: Option<String>,
     model_id: Option<String>,
 ) -> Result<(), String> {
-    let model_path = match model_id {
+    let model_path = recording_model_path(&app, model_id)?;
+    start_capture(&state, device_id, RecordingPurpose::Conversation(model_path))
+}
+
+fn recording_model_path(app: &tauri::AppHandle, model_id: Option<String>) -> Result<PathBuf, String> {
+    let path = match model_id {
         Some(id) => {
-            let dir = model_manager::model_dir(&app, "whisper")?;
+            let dir = model_manager::model_dir(app, "whisper")?;
             model_manager::installed_whisper_model_path(&dir, &id)?
         }
         None => {
@@ -167,7 +173,7 @@ pub fn start_recording(
         }
     };
 
-    start_capture(&state, device_id, RecordingPurpose::Conversation(model_path))
+    Ok(path)
 }
 
 fn start_capture(

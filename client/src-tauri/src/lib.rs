@@ -358,6 +358,7 @@ pub fn run() {
             child: Mutex::new(None),
         })
         .manage(recorder::RecorderState::default())
+        .manage(recorder::output_capture::OutputCaptureState::default())
         .manage(study::StudyState::default())
         .manage(zonos_server::ZonosServer::default())
         .invoke_handler(tauri::generate_handler![
@@ -375,6 +376,10 @@ pub fn run() {
             recorder::warm_up_whisper,
             recorder::start_recording,
             recorder::stop_recording,
+            recorder::output_capture::start_output_capture,
+            recorder::output_capture::stop_output_capture,
+            recorder::output_capture::transcribe_output_capture,
+            recorder::output_capture::set_output_capture_playback,
             study::save_message,
             study::save_message_translation,
             study::mark_message_translation_failed,
