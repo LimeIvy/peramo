@@ -15,6 +15,15 @@ const zonosRequest = {
 
 afterEach(() => vi.unstubAllGlobals());
 
+function zonosWav(seconds: number): Response {
+  const byteRate = 44_100 * 2;
+  const bytes = new Uint8Array(44 + seconds * byteRate);
+  const header = new DataView(bytes.buffer);
+  header.setUint32(28, byteRate, true);
+  header.setUint32(40, bytes.length - 44, true);
+  return new Response(bytes, { headers: { "Content-Type": "audio/wav" } });
+}
+
 it("sends trimmed text and the cancellation signal, then returns audio", async () => {
   const audio = new Blob(["RIFF"], { type: "audio/wav" });
   const fetchMock = vi.fn().mockResolvedValue(new Response(audio));
@@ -54,24 +63,57 @@ it("uses the CosyVoice endpoint for the cloud provider", async () => {
 });
 
 it.each([
-  { language: "en-US", zonosLanguage: "en_us", sampling: {} },
-  { language: "ja-JP", zonosLanguage: "ja", sampling: { temperature: 0.55 } },
-] as const)("generates ZONOS3 WAV for $language with the registered speaker", async ({ language, zonosLanguage, sampling }) => {
-  const wav = new Blob([new Uint8Array(50)], { type: "audio/wav" });
-  const fetchMock = vi.fn().mockResolvedValue(new Response(wav));
+  { language: "en-US", zonosLanguage: "en_us" },
+  { language: "ja-JP", zonosLanguage: "ja" },
+  { language: "zh-CN", zonosLanguage: "cmn" },
+] as const)("generates ZONOS3 WAV for $language with the registered speaker", async ({ language, zonosLanguage }) => {
+  const wav = zonosWav(1);
+  const fetchMock = vi.fn().mockResolvedValue(wav);
   vi.stubGlobal("fetch", fetchMock);
   const { signal } = new AbortController();
 
-  await expect(requestSpeech({ ...zonosRequest, language }, signal)).resolves.toMatchObject({ size: 50, type: "audio/wav" });
+  await expect(requestSpeech({ ...zonosRequest, language }, signal)).resolves.toMatchObject({ size: 88_244, type: "audio/wav" });
   expect(fetchMock).toHaveBeenCalledWith("http://127.0.0.1:1919/v2/generate", {
     method: "POST",
     headers: { "Content-Type": "application/json", "X-TTS-Session-ID": "zonos-session" },
     body: JSON.stringify({
       text: "hello", language: zonosLanguage, speaker_mode: "embedding",
-      speaker_embedding_id: "zonos-speaker", speaker_cfg_scale: 1.5, ...sampling,
+      speaker_embedding_id: "zonos-speaker", speaker_cfg_scale: 1, temperature: 0.75,
       stream: false, format: "wav",
     }),
     signal,
+  });
+});
+
+it("retries overlong audio for a short Chinese translation", async () => {
+  const fetchMock = vi.fn().mockResolvedValueOnce(zonosWav(6)).mockResolvedValueOnce(zonosWav(2));
+  vi.stubGlobal("fetch", fetchMock);
+
+  await expect(requestSpeech({ ...zonosRequest, text: "我是中国人", language: "zh-CN" }))
+    .resolves.toMatchObject({ size: 176_444 });
+  expect(fetchMock).toHaveBeenCalledTimes(2);
+});
+
+it("rejects short utterances if both takes are too brief or too long", async () => {
+  const fetchMock = vi.fn().mockResolvedValueOnce(zonosWav(0.1)).mockResolvedValueOnce(zonosWav(6));
+  vi.stubGlobal("fetch", fetchMock);
+
+  await expect(requestSpeech(zonosRequest)).rejects.toThrow("正常に生成できませんでした");
+  expect(fetchMock).toHaveBeenCalledTimes(2);
+});
+
+it("uses the same sampling settings for a long Chinese utterance", async () => {
+  const fetchMock = vi.fn().mockResolvedValue(zonosWav(7));
+  vi.stubGlobal("fetch", fetchMock);
+
+  await requestSpeech({
+    ...zonosRequest,
+    text: "今天早上我去了车站，买了一张去上海的车票，然后在附近的咖啡馆等朋友。",
+    language: "zh-CN",
+  });
+
+  expect(JSON.parse(fetchMock.mock.calls[0][1].body)).toMatchObject({
+    language: "cmn", temperature: 0.75, speaker_cfg_scale: 1,
   });
 });
 
@@ -112,15 +154,15 @@ it("streams complete Float32 samples across split chunks with all codebooks", as
   vi.stubGlobal("fetch", fetchMock);
   const controller = new AbortController();
 
-  const stream = streamZonosSpeech(zonosRequest.speaker, " hello ", "ja-JP", controller.signal);
+  const stream = streamZonosSpeech(zonosRequest.speaker, " これは読み上げのストリーミング動作を確認するテストです。 ", "ja-JP", controller.signal);
   expect(await stream.next()).toEqual({ done: false, value: new Float32Array([0.25, -0.5]) });
   expect(await stream.next()).toEqual({ done: false, value: new Float32Array([0.75]) });
   expect((await stream.next()).done).toBe(true);
   const [, request] = fetchMock.mock.calls[0];
   expect(request.signal).toBe(controller.signal);
   expect(JSON.parse(request.body)).toEqual({
-    text: "hello", language: "ja", speaker_mode: "embedding",
-    speaker_embedding_id: "zonos-speaker", speaker_cfg_scale: 1.5, temperature: 0.55,
+    text: "これは読み上げのストリーミング動作を確認するテストです。", language: "ja", speaker_mode: "embedding",
+    speaker_embedding_id: "zonos-speaker", speaker_cfg_scale: 1, temperature: 0.75,
     stream: true, format: "pcm", stream_decode: "prefix", stream_codebooks: 10,
   });
 });

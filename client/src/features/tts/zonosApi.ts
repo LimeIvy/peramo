@@ -1,12 +1,17 @@
 import { getSpeechLanguage, type SpeechLanguageCode } from "@/common/data/speechLanguages";
 import { bytesToBase64 } from "@/common/lib/base64";
 
-const SPEAKER_CFG_SCALE = 1.5;
+const SPEAKER_CFG_SCALE = 1.0;
+const GENERATION_TEMPERATURE = 0.75;
 export const ZONOS_SAMPLE_RATE = 44_100;
 // The current ZONOS3-Mini model has 10 codebooks. Wait for complete frames.
 const ZONOS_CODEBOOKS = 10;
-// Reduce extra speech after Japanese text. This value can truncate English speech.
-const JAPANESE_GENERATION_TEMPERATURE = 0.55;
+
+export function isShortZonosUtterance(text: string): boolean {
+  const characters = text.match(/[\p{L}\p{N}]/gu) ?? [];
+  const usesEastAsianScript = /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}]/u.test(text);
+  return characters.length > 0 && characters.length <= (usesEastAsianScript ? 10 : 20);
+}
 
 export type ZonosSpeaker = {
   baseUrl: string;
@@ -122,7 +127,7 @@ function requestZonosAudio(
       speaker_mode: "embedding",
       speaker_embedding_id: speaker.speakerId,
       speaker_cfg_scale: SPEAKER_CFG_SCALE,
-      ...(zonosLanguage === "ja" && { temperature: JAPANESE_GENERATION_TEMPERATURE }),
+      temperature: GENERATION_TEMPERATURE,
       ...(stream
         ? { stream: true, format: "pcm", stream_decode: "prefix", stream_codebooks: ZONOS_CODEBOOKS }
         : { stream: false, format: "wav" }),
@@ -137,14 +142,25 @@ export async function generateZonosSpeech(
   language: SpeechLanguageCode,
   signal?: AbortSignal,
 ): Promise<Blob> {
-  const response = await requestZonosAudio(speaker, text, language, false, signal);
-  const audio = await response.blob();
+  const short = isShortZonosUtterance(text);
+  for (let attempt = 0; attempt < (short ? 2 : 1); attempt++) {
+    signal?.throwIfAborted();
+    const response = await requestZonosAudio(speaker, text, language, false, signal);
+    const audio = await response.blob();
 
-  if (audio.type !== "audio/wav" || audio.size <= 44) {
-    throw new Error("ZONOS3からWAV音声を取得できませんでした。");
+    if (audio.type !== "audio/wav" || audio.size <= 44) {
+      throw new Error("ZONOS3からWAV音声を取得できませんでした。");
+    }
+    if (!short) return audio;
+
+    // ZONOS3 returns a WAV with a fixed 44-byte header.
+    const header = new DataView(await audio.slice(0, 44).arrayBuffer());
+    const dataBytes = header.getUint32(40, true);
+    const byteRate = header.getUint32(28, true);
+    const seconds = dataBytes / byteRate;
+    if (dataBytes === audio.size - 44 && seconds >= 0.2 && seconds <= 4) return audio;
   }
-
-  return audio;
+  throw new Error("短い文章の音声を正常に生成できませんでした。もう一度お試しください。");
 }
 
 export async function* streamZonosSpeech(
