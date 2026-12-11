@@ -1,41 +1,38 @@
+import { getSpeechOutputs, selectSpeechOutput, suppressOtherCapture } from "./speechOutputs";
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { SpeechLanguageCode } from "@/common/data/speechLanguages";
 import { getSpeechCacheKey, requestSpeech, type SpeechRequest } from "./ttsApi";
 import { useTtsStore } from "./ttsStore";
-import { streamZonosSpeech } from "./zonosApi";
+import { isShortZonosUtterance, streamZonosSpeech } from "./zonosApi";
 import { playZonosPcm } from "./zonosPlayback";
 import { getZonosSpeaker } from "./zonosServer";
+import { SpeechAudioCache } from "./speechAudioCache";
 
-export type SpeechAudio = Blob | Float32Array<ArrayBuffer>[];
-type SpeechAudioCache = {
-  get: (key: string) => SpeechAudio | undefined;
-  set: (key: string, audio: SpeechAudio) => void;
-};
+export type { SpeechAudio } from "./speechAudioCache";
 
-const speechCache = new Map<string, SpeechAudio>();
+const speechCache = new SpeechAudioCache();
 
 type SpeechStatus = "idle" | "loading" | "playing";
 
-export function useSpeech(language?: SpeechLanguageCode, cache: SpeechAudioCache = speechCache) {
+export function useSpeech(language?: SpeechLanguageCode, cache: Pick<SpeechAudioCache, "get" | "set"> = speechCache) {
   const [status, setStatus] = useState<SpeechStatus>("idle");
   const [error, setError] = useState<string | null>(null);
   const requestIdRef = useRef(0);
   const controllerRef = useRef<AbortController | null>(null);
-  const audioRef = useRef<HTMLAudioElement | null>(null);
+  const audioRef = useRef<HTMLAudioElement[]>([]);
   const urlRef = useRef<string | null>(null);
 
   const cleanup = useCallback(() => {
     controllerRef.current?.abort();
     controllerRef.current = null;
-    const audio = audioRef.current;
-    if (audio) {
+    for (const audio of audioRef.current) {
       audio.onended = null;
       audio.onerror = null;
       audio.pause();
       audio.removeAttribute("src");
       audio.load();
-      audioRef.current = null;
     }
+    audioRef.current = [];
     if (urlRef.current) {
       URL.revokeObjectURL(urlRef.current);
       urlRef.current = null;
@@ -72,7 +69,7 @@ export function useSpeech(language?: SpeechLanguageCode, cache: SpeechAudioCache
 
       const cacheKey = getSpeechCacheKey(request);
       const cached = cache.get(cacheKey);
-      if (request.provider === "zonos3" && !(cached instanceof Blob)) {
+      if (request.provider === "zonos3" && !isShortZonosUtterance(request.text) && !(cached instanceof Blob)) {
         let started = false;
         try {
           const chunks = cached ?? streamZonosSpeech(request.speaker, request.text, request.language, signal);
@@ -99,27 +96,33 @@ export function useSpeech(language?: SpeechLanguageCode, cache: SpeechAudioCache
       }
 
       if (requestId !== requestIdRef.current) return;
-      controllerRef.current = null;
       const url = URL.createObjectURL(blob);
       urlRef.current = url;
-      const audio = new Audio(url);
-      audioRef.current = audio;
+      const outputs = getSpeechOutputs();
+      const players = outputs.map(() => new Audio(url));
+      audioRef.current = players;
+      let remaining = players.length;
+      for (const audio of players) {
 
-      audio.onended = () => {
-        if (requestId !== requestIdRef.current) return;
-        cleanup();
-        setStatus("idle");
-      };
-      audio.onerror = () => {
-        if (requestId !== requestIdRef.current) return;
-        requestIdRef.current += 1;
-        cleanup();
-        setError("音声を再生できませんでした。");
-        setStatus("idle");
-      };
-
-      await audio.play();
-      if (requestId === requestIdRef.current && audioRef.current === audio) {
+        audio.onended = () => {
+          if (requestId !== requestIdRef.current || --remaining > 0) return;
+          cleanup();
+          setStatus("idle");
+        };
+        audio.onerror = () => {
+          if (requestId !== requestIdRef.current) return;
+          requestIdRef.current += 1;
+          cleanup();
+          setError("音声を再生できませんでした。");
+          setStatus("idle");
+        };
+      }
+      await Promise.all(players.map((audio, index) => selectSpeechOutput(audio, outputs[index])));
+      signal.throwIfAborted();
+      await suppressOtherCapture(signal);
+      signal.throwIfAborted();
+      await Promise.all(players.map((audio) => audio.play()));
+      if (requestId === requestIdRef.current && audioRef.current === players) {
         setStatus("playing");
       }
     } catch (cause) {

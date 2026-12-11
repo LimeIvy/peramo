@@ -239,6 +239,9 @@ fn spawn_server(data_dir: &Path) -> Result<(Child, u16), String> {
             "--gpu",
             "--batch",
             "2",
+            // Each ZAC lane reserves its own decoder workspace.
+            "--zac-threads",
+            "1",
         ]);
 
     drop(listener);
