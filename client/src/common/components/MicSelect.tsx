@@ -12,8 +12,10 @@ type MicSelectProps = {
   value: string;
   onChange: (deviceId: string) => void;
   isDisabled?: boolean;
+  fullWidth?: boolean;
+  label?: string;
 };
 
-export default function MicSelect(props: MicSelectProps) {
-  return <AudioDeviceSelect {...props} label="マイク" placeholder="マイクを選択" icon={Mic} />;
+export default function MicSelect({ label = "マイク", ...props }: MicSelectProps) {
+  return <AudioDeviceSelect {...props} label={label} placeholder={label === "Microphone" ? "Select microphone" : "マイクを選択"} icon={Mic} />;
 }

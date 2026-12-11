@@ -1,4 +1,3 @@
-import OutputSettings from "@/features/settings/OutputSettings";
 import { composeStory, type Meta, type StoryObj } from "@storybook/react-vite";
 import { useState } from "react";
 import MicSelect from "@/common/components/MicSelect";
@@ -20,12 +19,12 @@ const loadNoTerms = () => Promise.resolve(null);
 
 function DeviceExample({ locale }: { locale: UiLocale }) {
   const devices = [
-    { id: "default", name: locale === "ja" ? "内蔵マイク" : "Built-in microphone", isDefault: true },
+    { id: "default", name: "Realtek Audio", isDefault: true },
     { id: "headset", name: locale === "ja" ? "ヘッドセットのマイク" : "Headset microphone", isDefault: false },
   ];
   const [deviceId, setDeviceId] = useState(devices[0].id);
 
-  return <MicSelect devices={devices} value={deviceId} onChange={setDeviceId} />;
+  return <MicSelect devices={devices} value={deviceId} onChange={setDeviceId} label={locale === "ja" ? "マイク" : "Microphone"} fullWidth />;
 }
 
 function SettingsExample({ defaultSelectedKey, zonos, update, showTerms }: {
@@ -51,8 +50,11 @@ function SettingsExample({ defaultSelectedKey, zonos, update, showTerms }: {
             <AppInformationSettings locale={locale} version="0.1.1" loadTerms={showTerms ? loadExampleTerms : loadNoTerms} />
           </>
         )}
-        outputs={<OutputSettings locale={locale} sampleDevices={[{ deviceId: "cable", label: "CABLE Input (VB-Audio Virtual Cable)" }, { deviceId: "headphones", label: "ヘッドホン" }]} />}
-        devices={<DeviceExample locale={locale} />}
+        sampleOutputDevices={[
+          { deviceId: "realtek", label: locale === "ja" ? "スピーカー (Realtek Audio)" : "Speakers (Realtek Audio)" },
+          { deviceId: "cable", label: "CABLE Input (VB-Audio Virtual Cable)" },
+        ]}
+        microphone={<DeviceExample locale={locale} />}
         transcription={<div lang="ja"><InstalledWhisperModels /></div>}
         speechExtras={zonos && provider === "zonos3" && <ZonosPreparation state={zonos} locale={locale} onRetry={() => {}} />}
       />

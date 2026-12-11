@@ -1,8 +1,9 @@
 import { getVersion } from "@tauri-apps/api/app";
 import { isTauri } from "@tauri-apps/api/core";
 import { useEffect, useState, useSyncExternalStore } from "react";
+import { useLocation } from "react-router-dom";
 import MicSelect from "@/common/components/MicSelect";
-import { useUiLocaleStore } from "@/common/stores/uiLocaleStore";
+import { useUiLocaleStore, type UiLocale } from "@/common/stores/uiLocaleStore";
 import { useTtsStore } from "@/features/tts/ttsStore";
 import { applyZonosProvider, useZonosRuntime } from "@/features/tts/zonosRuntime";
 import ZonosPreparation from "@/features/tts/ZonosPreparation";
@@ -13,18 +14,24 @@ import AppInformationSettings from "./AppInformationSettings";
 import AppUpdateSettings from "./AppUpdateSettings";
 import { checkAppUpdate, installAppUpdate, isUpdateBlocked, subscribeToUpdateBlocker, useAppUpdater } from "./appUpdater";
 
-function DeviceSettings() {
+function DeviceSettings({ locale }: { locale: UiLocale }) {
   const { devices, selectedDeviceId, setSelectedDeviceId, error } = useMicrophoneSelection();
 
   return (
-    <div lang="ja" className="space-y-2">
-      <MicSelect devices={devices} value={selectedDeviceId} onChange={setSelectedDeviceId} isDisabled={devices.length === 0} />
-      {error && <p role="alert" className="text-sm wrap-anywhere text-red-700">マイク一覧を取得できませんでした。{error}</p>}
+    <div className="space-y-2">
+      <MicSelect devices={devices} value={selectedDeviceId} onChange={setSelectedDeviceId} isDisabled={devices.length === 0}
+        label={locale === "ja" ? "マイク" : "Microphone"} fullWidth />
+      {error && (
+        <p role="alert" className="text-sm wrap-anywhere text-red-700">
+          {locale === "ja" ? "マイク一覧を取得できませんでした。" : "Could not list microphones."} {error}
+        </p>
+      )}
     </div>
   );
 }
 
 export default function Settings() {
+  const { pathname } = useLocation();
   const locale = useUiLocaleStore((state) => state.locale);
   const setLocale = useUiLocaleStore((state) => state.setLocale);
   const provider = useTtsStore((state) => state.provider);
@@ -46,7 +53,9 @@ export default function Settings() {
 
   return (
     <SettingsScreen
+      key={pathname}
       locale={locale}
+      defaultSelectedKey={pathname === "/settings/devices" ? "devices" : "general"}
       onLocaleChange={setLocale}
       provider={provider}
       onProviderChange={setProvider}
@@ -57,7 +66,7 @@ export default function Settings() {
           <AppInformationSettings locale={locale} version={version} />
         </>
       )}
-      devices={<DeviceSettings />}
+      microphone={<DeviceSettings locale={locale} />}
       transcription={<div lang="ja"><WhisperModelSettings /></div>}
       speechExtras={(
         <ZonosPreparation state={zonos} locale={locale} onRetry={() => void applyZonosProvider(provider)} />

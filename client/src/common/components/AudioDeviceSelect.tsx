@@ -10,10 +10,12 @@ type AudioDeviceSelectProps = {
   devices: AudioDeviceOption[];
   value: string;
   onChange: (deviceId: string) => void;
+  onOpenChange?: (isOpen: boolean) => void;
   isDisabled?: boolean;
   label: string;
   placeholder?: string;
   icon: LucideIcon;
+  fullWidth?: boolean;
 };
 
 function DeviceName({ value }: { value: string }) {
@@ -33,12 +35,13 @@ function DeviceName({ value }: { value: string }) {
   );
 }
 
-export default function AudioDeviceSelect({ devices, value, onChange, isDisabled, label, placeholder, icon: Icon }: AudioDeviceSelectProps) {
+export default function AudioDeviceSelect({ devices, value, onChange, onOpenChange, isDisabled, label, placeholder, icon: Icon, fullWidth }: AudioDeviceSelectProps) {
   return (
     <Select<AudioDeviceOption, "single">
       aria-label={label}
       isDisabled={isDisabled}
       placeholder={placeholder}
+      onOpenChange={onOpenChange}
       selectedKey={value || null}
       onSelectionChange={(key) => {
         if (key !== null) {
@@ -46,8 +49,12 @@ export default function AudioDeviceSelect({ devices, value, onChange, isDisabled
         }
       }}
     >
-      <Select.Trigger className="w-72 max-w-full">
-        <Select.Value />
+      <Select.Trigger className={fullWidth
+        ? "h-10 w-full max-w-full rounded-full border border-neutral-300 bg-button-surface px-4 text-sm shadow-none"
+        : "w-72 max-w-full"}>
+        <Select.Value className={fullWidth ? "min-w-0 truncate" : undefined}>
+          {fullWidth ? devices.find((item) => item.id === value)?.name : undefined}
+        </Select.Value>
 
         <Select.Indicator />
       </Select.Trigger>

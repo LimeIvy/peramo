@@ -1,65 +1,76 @@
-import { useEffect, useState } from "react";
-import { Headphones, Volume2 } from "lucide-react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
+import { ChevronDown, CircleHelp, Headphones, Mic, Volume2 } from "lucide-react";
 import AudioDeviceSelect from "@/common/components/AudioDeviceSelect";
 import type { UiLocale } from "@/common/stores/uiLocaleStore";
 import { getMonitorOutput, isSpeechMonitorEnabled } from "@/features/tts/speechOutputs";
 
 const labels = {
   ja: {
-    primary: "自分の翻訳音声の送信先",
-    monitor: "相手の音声が流れる出力デバイス",
-    capture: "このデバイスから相手の音声を文字起こし・翻訳する",
-    listen: "このデバイスでも自分の翻訳音声を聞く",
+    title: "音声設定",
+    microphone: "マイク",
+    microphoneHelp: "自分の声を取り込むデバイス",
+    primary: "音声の出力先",
+    primaryHelp: "翻訳した自分の声を流すデバイス",
+    monitor: "スピーカー(相手の音声)",
     system: "システムの既定",
     missing: "未接続のデバイス",
-    refresh: "デバイス一覧を更新",
     error: "出力デバイスを取得できませんでした。マイクのアクセス許可を確認してください。",
-    helpTitle: "VB-CABLE で通話相手に生成音声を届ける",
+    helpTitle: "通話相手に翻訳音声を届けるには？",
     helpSteps: [
-      "Peramo の「自分の翻訳音声の送信先」で CABLE Input を選びます。",
+      "Peramo の「音声の出力先」で VB-CABLE の CABLE Input を選びます。",
       "通話アプリのマイク設定で CABLE Output を選びます。",
     ],
-    helpMonitor: "通話アプリのスピーカーと同じデバイスを選んでください。会話画面でその出力音声を取り込み、自分の翻訳音声の再生中は取り込みを一時停止します。",
+    helpMonitor: "通話アプリと同じスピーカーを選択してください。",
   },
   en: {
-    primary: "Send my translated speech to",
-    monitor: "Output device for the other person's audio",
-    capture: "Transcribe and translate audio from this device",
-    listen: "Also play my translated speech on this device",
+    title: "Audio settings",
+    microphone: "Microphone",
+    microphoneHelp: "Device that captures your voice",
+    primary: "Audio output",
+    primaryHelp: "Device that plays your translated speech",
+    monitor: "Speaker (other person's audio)",
     system: "System default",
     missing: "Unavailable device",
-    refresh: "Refresh device list",
     error: "Could not list output devices. Check microphone access.",
-    helpTitle: "Send generated speech to your call with VB-CABLE",
+    helpTitle: "How do I send translated speech to my call?",
     helpSteps: [
-      "In Peramo, select CABLE Input under Send my translated speech to.",
+      "In Peramo, select VB-CABLE's CABLE Input under Audio output.",
       "In your call app, select CABLE Output as the microphone.",
     ],
-    helpMonitor: "Choose the same speaker device as in your call app. Audio is captured on the conversation screen and pauses while your translated speech plays.",
+    helpMonitor: "Choose the same speaker as in your call app.",
   },
 };
 
-export default function OutputSettings({ locale, sampleDevices }: { locale: UiLocale; sampleDevices?: Pick<MediaDeviceInfo, "deviceId" | "label">[] }) {
+export type OutputDevice = Pick<MediaDeviceInfo, "deviceId" | "label">;
+
+export default function OutputSettings({ locale, microphone, sampleDevices }: {
+  locale: UiLocale;
+  microphone: ReactNode;
+  sampleDevices?: OutputDevice[];
+}) {
   const t = labels[locale];
-  const [devices, setDevices] = useState<Pick<MediaDeviceInfo, "deviceId" | "label">[]>(sampleDevices ?? []);
+  const [devices, setDevices] = useState<OutputDevice[]>(sampleDevices ?? []);
+  const [hasNamedOutputs, setHasNamedOutputs] = useState(false);
+  const requestedAccess = useRef(false);
   const [failed, setFailed] = useState(false);
   const [primary, setPrimary] = useState(() => localStorage.getItem("ttsOutputDevice") ?? "");
   const [monitor, setMonitor] = useState(getMonitorOutput);
-  const [listen, setListen] = useState(isSpeechMonitorEnabled);
-  const [capture, setCapture] = useState(() => localStorage.getItem("otherAudioCaptureEnabled") === "true");
 
   async function refresh(requestAccess = false) {
+    let stream: MediaStream | undefined;
     try {
       // Chromium reveals additional outputs after microphone permission is granted.
       if (requestAccess) {
-        const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
-        stream.getTracks().forEach((track) => track.stop());
+        stream = await navigator.mediaDevices.getUserMedia({ audio: true });
       }
       const found = await navigator.mediaDevices.enumerateDevices();
+      setHasNamedOutputs(found.some((device) => device.kind === "audiooutput" && Boolean(device.label)));
       setDevices(found.filter((d) => d.kind === "audiooutput" && d.deviceId && d.deviceId !== "default"));
       setFailed(false);
     } catch {
       setFailed(true);
+    } finally {
+      stream?.getTracks().forEach((track) => track.stop());
     }
   }
 
@@ -71,66 +82,67 @@ export default function OutputSettings({ locale, sampleDevices }: { locale: UiLo
     return () => navigator.mediaDevices?.removeEventListener("devicechange", reload);
   }, [sampleDevices]);
 
+  function handleOutputOpen(isOpen: boolean) {
+    if (!isOpen || sampleDevices || hasNamedOutputs || requestedAccess.current) return;
+    requestedAccess.current = true;
+    void refresh(true);
+  }
+
+  const outputs = [
+    { label: t.monitor, help: t.helpMonitor, value: monitor, icon: Headphones, change: (id: string) => {
+      localStorage.setItem("ttsMonitorEnabled", String(isSpeechMonitorEnabled()));
+      localStorage.setItem("ttsMonitorDevice", id);
+      setMonitor(id);
+    } },
+    { label: t.primary, help: t.primaryHelp, value: primary || "default", icon: Volume2, change: (id: string) => {
+      const savedId = id === "default" ? "" : id;
+      localStorage.setItem("ttsOutputDevice", savedId);
+      setPrimary(savedId);
+    } },
+  ];
+
   return (
-    <section className="space-y-4 rounded-3xl border border-button-border bg-button-surface p-5 shadow-secondary sm:p-6">
-      {[false, true].map((additional) => {
-        const label = additional ? t.monitor : t.primary;
-        const value = additional ? monitor : primary || "default";
-        const options = [{ id: "default", name: t.system }];
-        options.push(...devices.map((device, index) => ({
-          id: device.deviceId,
-          name: device.label || `${t.primary} ${index + 1}`,
-        })));
-        if (!options.some((option) => option.id === value)) {
-          options.push({ id: value, name: t.missing });
-        }
-        return (
-          <div key={label} className="space-y-2">
-            <p className="font-bold">{label}</p>
-            <AudioDeviceSelect
-              devices={options}
-              value={value}
-              label={label}
-              icon={additional ? Headphones : Volume2}
-              onChange={(id) => {
-                const savedId = !additional && id === "default" ? "" : id;
-                if (additional) localStorage.setItem("ttsMonitorEnabled", String(listen));
-                localStorage.setItem(additional ? "ttsMonitorDevice" : "ttsOutputDevice", savedId);
-                (additional ? setMonitor : setPrimary)(savedId);
-              }}
-            />
-            {additional && (
-              <>
-                <label className="flex items-start gap-2 text-sm">
-                  <input type="checkbox" className="mt-0.5 size-4 shrink-0 accent-primary" checked={capture}
-                    onChange={(event) => {
-                      setCapture(event.target.checked);
-                      localStorage.setItem("otherAudioCaptureEnabled", String(event.target.checked));
-                    }} />
-                  {t.capture}
-                </label>
-                <label className="flex items-start gap-2 text-sm">
-                  <input type="checkbox" className="mt-0.5 size-4 shrink-0 accent-primary" checked={listen}
-                    onChange={(event) => {
-                      setListen(event.target.checked);
-                      localStorage.setItem("ttsMonitorEnabled", String(event.target.checked));
-                    }} />
-                  {t.listen}
-                </label>
-                <p className="text-sm">{t.helpMonitor}</p>
-              </>
-            )}
+    <div className="space-y-3">
+      <section className="rounded-[1.25rem] border border-button-border bg-button-surface p-4">
+        <h2 className="mb-4 text-base font-bold">{t.title}</h2>
+        <div className="divide-y divide-button-border/70">
+          <div className="space-y-1.5 pb-6">
+            <h3 className="flex items-center gap-1.5 text-sm font-bold"><Mic aria-hidden="true" className="size-4" />{t.microphone}</h3>
+            <p className="text-sm text-neutral-600">{t.microphoneHelp}</p>
+            {microphone}
           </div>
-        );
-      })}
-      <button type="button" className="text-sm font-bold underline" onClick={() => sampleDevices ? setDevices(sampleDevices) : void refresh(true)}>{t.refresh}</button>
-      {failed && <p role="alert" className="text-sm text-red-700">{t.error}</p>}
-      <div className="space-y-2 text-sm">
-        <p className="font-bold">{t.helpTitle}</p>
-        <ol className="list-decimal space-y-1 pl-5">
+          {outputs.map(({ label, help, value, icon: Icon, change }) => {
+            const options = [
+              { id: "default", name: t.system },
+              ...devices.map((device, index) => ({
+                id: device.deviceId,
+                name: device.label || `${t.primary} ${index + 1}`,
+              })),
+            ];
+            if (!options.some((option) => option.id === value)) {
+              options.push({ id: value, name: t.missing });
+            }
+            return (
+              <div key={label} className="space-y-1.5 py-6 last:pb-0">
+                <h3 className="flex items-center gap-1.5 text-sm font-bold"><Icon aria-hidden="true" className="size-4" />{label}</h3>
+                <p className="text-sm text-neutral-600">{help}</p>
+                <AudioDeviceSelect devices={options} value={value} label={label} icon={Icon} onChange={change} onOpenChange={handleOutputOpen} fullWidth />
+              </div>
+            );
+          })}
+        </div>
+        {failed && <p role="alert" className="mt-2 text-sm text-red-700">{t.error}</p>}
+      </section>
+      <details className="group rounded-[1.25rem] border border-button-border bg-button-surface">
+        <summary className="flex cursor-pointer list-none items-center gap-2 rounded-[1.25rem] px-4 py-3.5 text-sm font-semibold focus-visible:outline-2 focus-visible:outline-primary-shadow [&::-webkit-details-marker]:hidden">
+          <CircleHelp aria-hidden="true" className="size-4 shrink-0 text-emerald-700" />
+          <span className="flex-1">{t.helpTitle}</span>
+          <ChevronDown aria-hidden="true" className="size-4 shrink-0 group-open:rotate-180" />
+        </summary>
+        <ol className="list-decimal space-y-1 border-t border-button-border px-4 py-3 pl-9 text-sm">
           {t.helpSteps.map((step) => <li key={step}>{step}</li>)}
         </ol>
-      </div>
-    </section>
+      </details>
+    </div>
   );
 }

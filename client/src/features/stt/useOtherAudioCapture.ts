@@ -16,8 +16,8 @@ function queueCaptureChange(change: () => Promise<void>) {
   return next;
 }
 
-export function useOtherAudioCapture(sourceLanguage: SpeechLanguageCode, targetLanguage: SpeechLanguageCode) {
-  const enabled = isTauri() && localStorage.getItem("otherAudioCaptureEnabled") === "true";
+export function useOtherAudioCapture(sourceLanguage: SpeechLanguageCode, targetLanguage: SpeechLanguageCode, captureEnabled: boolean) {
+  const enabled = isTauri() && captureEnabled;
   const device = getMonitorOutput();
   const modelId = useWhisperModelSelection((state) => state.selectedModelId);
   const [notice, setNotice] = useState<string | null>(null);

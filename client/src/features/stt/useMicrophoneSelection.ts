@@ -14,6 +14,7 @@ export function useMicrophoneSelection() {
     void invoke<AudioInputDevice[]>("list_input_devices").then((result) => {
       if (!active) return;
       setDevices(result);
+      setError(null);
 
       const storedDeviceId = useMicStore.getState().micDeviceId;
       if (result.some((device) => device.id === storedDeviceId)) return;

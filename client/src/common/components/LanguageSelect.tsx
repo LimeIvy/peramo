@@ -18,7 +18,7 @@ function LanguageSelect({ value, onChange }: LanguageSelectProps) {
         if (language) onChange(language.code);
       }}
     >
-      <Select.Trigger className="w-45">
+      <Select.Trigger className="w-45 max-w-full">
         <Select.Value />
         <Select.Indicator />
       </Select.Trigger>

@@ -4,6 +4,9 @@ import { useOtherAudioCapture } from "@/features/stt/useOtherAudioCapture";
 import { Translation } from "@/features/translation/Translation";
 import { useLanguageStore } from "@/features/translation/languageStore";
 import { ArrowRightLeft } from "lucide-react";
+import { useState } from "react";
+import { isSpeechMonitorEnabled } from "@/features/tts/speechOutputs";
+import ConversationSettings from "./ConversationSettings";
 
 export default function Conversation() {
   const sourceLanguage = useLanguageStore(
@@ -21,7 +24,9 @@ export default function Conversation() {
   const setTargetLanguage = useLanguageStore(
     (state) => state.setTargetLanguage,
   );
-  const otherAudio = useOtherAudioCapture(targetLanguage, sourceLanguage);
+  const [captureEnabled, setCaptureEnabled] = useState(() => localStorage.getItem("otherAudioCaptureEnabled") === "true");
+  const [monitorEnabled, setMonitorEnabled] = useState(isSpeechMonitorEnabled);
+  const otherAudio = useOtherAudioCapture(targetLanguage, sourceLanguage, captureEnabled);
 
   return (
     <div className="flex h-screen flex-col overflow-hidden bg-slate-50">
@@ -29,7 +34,7 @@ export default function Conversation() {
         className="sticky top-0 z-10 w-full bg-white px-4 py-3 shadow-sm sm:px-6 sm:py-6
   lg:px-12"
       >
-        <div className="flex items-center justify-center gap-3 sm:gap-4">
+        <div className="mx-auto grid w-full max-w-md grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)_auto] items-center gap-2 sm:gap-4">
           <LanguageSelect value={sourceLanguage} onChange={setSourceLanguage} />
 
           <span aria-hidden="true">
@@ -37,6 +42,18 @@ export default function Conversation() {
           </span>
 
           <LanguageSelect value={targetLanguage} onChange={setTargetLanguage} />
+          <ConversationSettings
+            captureEnabled={captureEnabled}
+            monitorEnabled={monitorEnabled}
+            onCaptureChange={(enabled) => {
+              localStorage.setItem("otherAudioCaptureEnabled", String(enabled));
+              setCaptureEnabled(enabled);
+            }}
+            onMonitorChange={(enabled) => {
+              localStorage.setItem("ttsMonitorEnabled", String(enabled));
+              setMonitorEnabled(enabled);
+            }}
+          />
         </div>
       </header>
 
