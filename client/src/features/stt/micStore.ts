@@ -9,6 +9,8 @@ type MicStore = {
   clearMicDeviceId: () => void;
   recordingStatus: RecordingStatus;
   setRecordingStatus: (recordingStatus: RecordingStatus) => void;
+  interimText: string;
+  setInterimText: (interimText: string) => void;
 };
 
 export const useMicStore = create<MicStore>()(
@@ -16,6 +18,7 @@ export const useMicStore = create<MicStore>()(
     (set) => ({
       micDeviceId: "",
       recordingStatus: "idle",
+      interimText: "",
 
       setMicDeviceId: (micDeviceId) => {
         set({ micDeviceId });
@@ -27,6 +30,10 @@ export const useMicStore = create<MicStore>()(
 
       setRecordingStatus: (recordingStatus) => {
         set({ recordingStatus });
+      },
+
+      setInterimText: (interimText) => {
+        set({ interimText });
       },
     }),
     {

@@ -11,8 +11,23 @@ use whisper_rs::{
     SamplingStrategy,
     WhisperContext,
     WhisperContextParameters,
+    WhisperState,
 };
 
+pub(crate) mod conversation;
+mod conversation_audio;
+mod conversation_text;
+mod conversation_vad;
+
+fn speech_threshold_power(value: Option<f32>, default_db: f32) -> f32 {
+    let db = value.filter(|db| db.is_finite()).unwrap_or(default_db);
+    10.0_f32.powf(db.clamp(-60.0, -20.0) / 10.0)
+}
+
+fn exceeds_speech_threshold(samples: &[f32], threshold_power: f32) -> bool {
+    let energy = samples.iter().map(|sample| sample * sample).sum::<f32>();
+    energy > samples.len() as f32 * threshold_power
+}
 pub(crate) mod voice_capture;
 pub(crate) mod output_capture;
 #[cfg(all(windows, feature = "whisper-cuda"))]
@@ -112,48 +127,42 @@ struct Recording {
 }
 
 enum RecordingPurpose {
-    Conversation(PathBuf),
+    Conversation(conversation::Session),
     Voice(voice_capture::VoiceCapture),
+    Meter(String),
 }
 
 struct CaptureSamples {
     data: Vec<f32>,
     limit: usize,
+    error: Option<String>,
+    meter_level: Option<f32>,
 }
 
 impl CaptureSamples {
     fn extend(&mut self, samples: impl IntoIterator<Item = f32>) {
+        if let Some(level) = &mut self.meter_level {
+            let (energy, count) = samples.into_iter().fold((0.0, 0), |(energy, count), sample| {
+                (energy + sample * sample, count + 1)
+            });
+            *level = if count > 0 { (energy / count as f32).sqrt() } else { 0.0 };
+            return;
+        }
         let remaining = self.limit.saturating_sub(self.data.len());
-        self.data.extend(samples.into_iter().take(remaining));
+        let mut samples = samples.into_iter();
+        self.data.extend(samples.by_ref().take(remaining));
+        if samples.next().is_some() && self.error.is_none() {
+            self.error = Some("文字起こしが追いつかず、一部のマイク音声を取り込めませんでした。".into());
+        }
     }
 }
 
-#[derive(Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct RecordingResult {
-    sample_count: usize,
-    sample_rate: u32,
-    channels: u16,
-    duration_seconds: f32,
-    transcript: String,
-}
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct AudioInputDevice {
     id: String,
     name: String,
     is_default: bool,
-}
-
-#[tauri::command]
-pub fn start_recording(
-    app: tauri::AppHandle,
-    state: tauri::State<'_, RecorderState>,
-    device_id: Option<String>,
-    model_id: Option<String>,
-) -> Result<(), String> {
-    let model_path = recording_model_path(&app, model_id)?;
-    start_capture(&state, device_id, RecordingPurpose::Conversation(model_path))
 }
 
 fn recording_model_path(app: &tauri::AppHandle, model_id: Option<String>) -> Result<PathBuf, String> {
@@ -185,7 +194,11 @@ fn start_capture(
     if recording.is_some() {
         return Err("すでに録音中です".into());
     }
+    *recording = Some(open_capture(device_id, purpose)?);
+    Ok(())
+}
 
+fn open_capture(device_id: Option<String>, purpose: RecordingPurpose) -> Result<Recording, String> {
     let host = cpal::default_host();
 
     let device = match device_id {
@@ -226,12 +239,18 @@ fn start_capture(
         return Err("マイクの音声形式が不正です".into());
     }
     let limit = match &purpose {
-        RecordingPurpose::Conversation(_) => usize::MAX,
+        RecordingPurpose::Conversation(_) => sample_rate as usize * channels as usize * 60,
         RecordingPurpose::Voice(_) => {
             sample_rate as usize * channels as usize * voice_capture::CAPTURE_LIMIT_SECONDS
         }
+        RecordingPurpose::Meter(_) => 0,
     };
-    let samples = Arc::new(Mutex::new(CaptureSamples { data: Vec::new(), limit }));
+    let samples = Arc::new(Mutex::new(CaptureSamples {
+        data: Vec::new(),
+        limit,
+        error: None,
+        meter_level: matches!(&purpose, RecordingPurpose::Meter(_)).then_some(0.0),
+    }));
 
     let stream = match sample_format {
         SampleFormat::F32 => {
@@ -256,33 +275,13 @@ fn start_capture(
     stream.play().map_err(|error|
     error.to_string())?;
 
-    *recording = Some(Recording {
+    Ok(Recording {
         _stream: stream,
         samples,
         sample_rate,
         channels,
         purpose,
-    });
-
-    Ok(())
-}
-
-#[tauri::command]
-pub async fn stop_recording(
-    state: tauri::State<'_, RecorderState>,
-    language: String,
-) -> Result<RecordingResult, String> {
-    let recording = {
-        let mut slot = state.recording.lock().map_err(|error| error.to_string())?;
-        if !slot.as_ref().is_some_and(|item| matches!(item.purpose, RecordingPurpose::Conversation(_))) {
-            return Err("会話の録音がありません".into());
-        }
-        slot.take().ok_or("録音されていません")?
-    };
-
-    tauri::async_runtime::spawn_blocking(move || finish_recording(recording, &language))
-        .await
-        .map_err(|error| error.to_string())?
+    })
 }
 
 fn stop_capture(stream: cpal::Stream, samples: Arc<Mutex<CaptureSamples>>) -> Result<Vec<f32>, String> {
@@ -292,43 +291,6 @@ fn stop_capture(stream: cpal::Stream, samples: Arc<Mutex<CaptureSamples>>) -> Re
         .into_inner()
         .map(|samples| samples.data)
         .map_err(|error| error.to_string())
-}
-
-fn finish_recording(recording: Recording, language: &str) -> Result<RecordingResult, String> {
-    let Recording { _stream, samples, sample_rate, channels, purpose } = recording;
-    let RecordingPurpose::Conversation(model_path) = purpose else {
-        return Err("会話の録音がありません".into());
-    };
-    let samples = stop_capture(_stream, samples)?;
-
-    let sample_count = samples.len();
-
-    let duration_seconds =
-        sample_count as f32
-            / sample_rate as f32
-            / channels as f32;
-
-    if duration_seconds < 0.5 {
-        return Err(
-            "録音時間が短すぎます。1秒以上話してください"
-            .into(),
-        );
-    }
-
-    let mono = convert_to_mono(&samples,
-    channels)?;
-    let audio = resample_to_16khz(&mono,
-    sample_rate);
-
-    let transcript = transcribe(&audio, language, &model_path)?;
-
-    Ok(RecordingResult {
-        sample_count,
-        sample_rate,
-        channels,
-        duration_seconds,
-        transcript,
-    })
 }
 
 #[tauri::command]
@@ -386,6 +348,7 @@ fn build_f32_stream(
     config: &cpal::StreamConfig,
     samples: Arc<Mutex<CaptureSamples>>,
 ) -> Result<cpal::Stream, String> {
+    let on_error = stream_error_handler(&samples);
     device
         .build_input_stream(
             config,
@@ -396,7 +359,7 @@ fn build_f32_stream(
                     samples.extend(input.iter().copied());
                 }
             },
-            log_stream_error,
+            on_error,
             None,
         )
         .map_err(|error| error.to_string())
@@ -407,6 +370,7 @@ fn build_i16_stream(
     config: &cpal::StreamConfig,
     samples: Arc<Mutex<CaptureSamples>>,
 ) -> Result<cpal::Stream, String> {
+    let on_error = stream_error_handler(&samples);
     device
         .build_input_stream(
             config,
@@ -423,7 +387,7 @@ fn build_i16_stream(
                     );
                 }
             },
-            log_stream_error,
+            on_error,
             None,
         )
         .map_err(|error| error.to_string())
@@ -434,6 +398,7 @@ fn build_u16_stream(
     config: &cpal::StreamConfig,
     samples: Arc<Mutex<CaptureSamples>>,
 ) -> Result<cpal::Stream, String> {
+    let on_error = stream_error_handler(&samples);
     device
         .build_input_stream(
             config,
@@ -453,14 +418,21 @@ fn build_u16_stream(
                     );
                 }
             },
-            log_stream_error,
+            on_error,
             None,
         )
         .map_err(|error| error.to_string())
 }
 
-fn log_stream_error(error: cpal::StreamError) {
-    log::error!("マイク入力エラー: {error}");
+fn stream_error_handler(samples: &Arc<Mutex<CaptureSamples>>) -> impl FnMut(cpal::StreamError) + use<> {
+    let samples = Arc::clone(samples);
+    move |error| {
+        let error = format!("マイク入力エラー: {error}");
+        log::error!("{error}");
+        if let Ok(mut capture) = samples.lock() {
+            capture.error.get_or_insert(error);
+        }
+    }
 }
 
 const WHISPER_SAMPLE_RATE: u32 = 16_000;
@@ -575,13 +547,21 @@ fn transcribe_with_model(
     }
 
     let language = normalize_language_code(locale)?;
+    with_whisper_model(cache, model_path, |context| run_whisper(context, audio, &language, audio_context))
+}
+
+fn with_whisper_model<T>(
+    cache: &mut Option<LoadedWhisperModel>,
+    model_path: &Path,
+    decode: impl Fn(&WhisperContext) -> Result<T, String>,
+) -> Result<T, String> {
     let model = get_whisper_model(cache, model_path)?;
-    match run_whisper(&model.context, audio, &language, audio_context) {
+    match decode(&model.context) {
         Err(error) if model.backend == WhisperBackend::Cuda => {
             log::warn!("WhisperのGPU認識に失敗したためCPUで再試行します: {error}");
             *cache = None;
             let model = cache.insert(load_whisper_model(model_path, WhisperBackend::CpuFallback)?);
-            run_whisper(&model.context, audio, &language, audio_context)
+            decode(&model.context)
         }
         result => result,
     }
@@ -593,6 +573,20 @@ fn run_whisper(
     language: &str,
     audio_context: i32,
 ) -> Result<String, String> {
+    let state = decode_whisper(context, audio, language, audio_context, false)?;
+    let segments = state.as_iter()
+        .map(|segment| segment.to_str_lossy().map(|text| text.into_owned()).map_err(|error| error.to_string()))
+        .collect::<Result<Vec<_>, _>>()?;
+    Ok(segments.join("").trim().to_string())
+}
+
+fn decode_whisper(
+    context: &WhisperContext,
+    audio: &[f32],
+    language: &str,
+    audio_context: i32,
+    token_timestamps: bool,
+) -> Result<WhisperState, String> {
     let mut state = context
         .create_state()
         .map_err(|error| {
@@ -615,6 +609,9 @@ fn run_whisper(
     if audio_context > 0 {
         parameters.set_audio_ctx(audio_context);
     }
+    if token_timestamps {
+        parameters.set_token_timestamps(true);
+    }
     parameters.set_print_special(false);
     parameters.set_print_progress(false);
     parameters.set_print_realtime(false);
@@ -626,17 +623,7 @@ fn run_whisper(
             format!("文字起こしに失敗しました:{error}")
         })?;
 
-    let segments = state
-        .as_iter()
-        .map(|segment| {
-            segment
-                .to_str_lossy()
-                .map(|text| text.into_owned())
-                .map_err(|error| error.to_string())
-        })
-        .collect::<Result<Vec<_>, _>>()?;
-
-    Ok(segments.join("").trim().to_string())
+    Ok(state)
 }
 
 #[cfg(test)]

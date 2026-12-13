@@ -1,5 +1,5 @@
 import LanguageSelect from "@/common/components/LanguageSelect";
-import AudioSettings from "@/features/stt/AudioSettings";
+import { useMicStore } from "@/features/stt/micStore";
 import { useOtherAudioCapture } from "@/features/stt/useOtherAudioCapture";
 import { Translation } from "@/features/translation/Translation";
 import { useLanguageStore } from "@/features/translation/languageStore";
@@ -7,6 +7,7 @@ import { ArrowRightLeft } from "lucide-react";
 import { useState } from "react";
 import { isSpeechMonitorEnabled } from "@/features/tts/speechOutputs";
 import ConversationSettings from "./ConversationSettings";
+import ConversationComposer from "./ConversationComposer";
 
 export default function Conversation() {
   const sourceLanguage = useLanguageStore(
@@ -26,14 +27,12 @@ export default function Conversation() {
   );
   const [captureEnabled, setCaptureEnabled] = useState(() => localStorage.getItem("otherAudioCaptureEnabled") === "true");
   const [monitorEnabled, setMonitorEnabled] = useState(isSpeechMonitorEnabled);
+  const interimText = useMicStore((state) => state.interimText);
   const otherAudio = useOtherAudioCapture(targetLanguage, sourceLanguage, captureEnabled);
 
   return (
-    <div className="flex h-screen flex-col overflow-hidden bg-slate-50">
-      <header
-        className="sticky top-0 z-10 w-full bg-white px-4 py-3 shadow-sm sm:px-6 sm:py-6
-  lg:px-12"
-      >
+    <div className="flex min-h-0 flex-1 flex-col overflow-hidden bg-slate-50">
+      <header className="z-10 w-full shrink-0 bg-white px-4 py-3 shadow-sm sm:px-6 sm:py-6 lg:px-12">
         <div className="mx-auto grid w-full max-w-md grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)_auto] items-center gap-2 sm:gap-4">
           <LanguageSelect value={sourceLanguage} onChange={setSourceLanguage} />
 
@@ -57,21 +56,19 @@ export default function Conversation() {
         </div>
       </header>
 
-      <main className="min-h-0 flex-1 overflow-y-auto">
-        <div className="mx-auto w-full max-w-7xl p-4 sm:p-6 lg:p-8">
-          <Translation
-            sourceLanguage={sourceLanguage}
-            targetLanguage={targetLanguage}
-            interimText=""
-          />
-          {otherAudio.enabled && otherAudio.notice && (
-            <p role="alert" className="mx-auto mt-2 max-w-md text-sm text-red-700">{otherAudio.notice}</p>
-          )}
-        </div>
-      </main>
+      <div className="mx-auto flex min-h-0 w-full max-w-7xl flex-1 flex-col px-4 sm:px-6 lg:px-8">
+        <Translation
+          sourceLanguage={sourceLanguage}
+          targetLanguage={targetLanguage}
+          interimText={interimText}
+        />
+        {otherAudio.enabled && otherAudio.notice && (
+          <p role="alert" className="mx-auto mt-2 max-w-md text-sm text-red-700">{otherAudio.notice}</p>
+        )}
+      </div>
 
-      <footer className="sticky bottom-0 z-10 h-20 shrink-0 w-full border-t bg-white px-4 py-3 flex items-center justify-center shadow-sm sm:h-24 sm:px-6 sm:py-4">
-        <AudioSettings language={sourceLanguage} />
+      <footer className="z-10 w-full shrink-0 border-t bg-white px-3 py-3 shadow-sm sm:px-6 sm:py-4">
+        <ConversationComposer sourceLanguage={sourceLanguage} targetLanguage={targetLanguage} />
       </footer>
     </div>
   );
