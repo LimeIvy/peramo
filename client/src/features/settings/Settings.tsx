@@ -12,6 +12,7 @@ import { useMicrophoneSelection } from "../stt/useMicrophoneSelection";
 import WhisperModelSettings from "../stt/WhisperModelSettings";
 import AppInformationSettings from "./AppInformationSettings";
 import AppUpdateSettings from "./AppUpdateSettings";
+import AudioThresholdTest from "./AudioThresholdTest";
 import { checkAppUpdate, installAppUpdate, isUpdateBlocked, subscribeToUpdateBlocker, useAppUpdater } from "./appUpdater";
 
 function DeviceSettings({ locale }: { locale: UiLocale }) {
@@ -21,6 +22,7 @@ function DeviceSettings({ locale }: { locale: UiLocale }) {
     <div className="space-y-2">
       <MicSelect devices={devices} value={selectedDeviceId} onChange={setSelectedDeviceId} isDisabled={devices.length === 0}
         label={locale === "ja" ? "マイク" : "Microphone"} fullWidth />
+      <AudioThresholdTest key={selectedDeviceId} locale={locale} label={locale === "ja" ? "マイク" : "Microphone"} source="mic" deviceId={selectedDeviceId} />
       {error && (
         <p role="alert" className="text-sm wrap-anywhere text-red-700">
           {locale === "ja" ? "マイク一覧を取得できませんでした。" : "Could not list microphones."} {error}

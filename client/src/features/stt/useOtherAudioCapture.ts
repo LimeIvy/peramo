@@ -4,6 +4,7 @@ import { getSpeechLanguage, type SpeechLanguageCode } from "@/common/data/speech
 import { useTranslationStore } from "@/features/translation/translationStore";
 import { getMonitorOutput } from "@/features/tts/speechOutputs";
 import { useWhisperModelSelection } from "./whisperModelStore";
+import { useConversationAudioSettings } from "./conversationAudioSettings";
 
 type OutputTranscript = { text: string; overflow: boolean };
 
@@ -20,6 +21,7 @@ export function useOtherAudioCapture(sourceLanguage: SpeechLanguageCode, targetL
   const enabled = isTauri() && captureEnabled;
   const device = getMonitorOutput();
   const modelId = useWhisperModelSelection((state) => state.selectedModelId);
+  const thresholdDb = useConversationAudioSettings((state) => state.outputThresholdDb);
   const [notice, setNotice] = useState<string | null>(null);
   const [deviceRevision, setDeviceRevision] = useState(0);
 
@@ -64,7 +66,7 @@ export function useOtherAudioCapture(sourceLanguage: SpeechLanguageCode, targetL
           if (!label) throw new Error("相手の音声を取り込むデバイスが見つかりません。設定のデバイス一覧を確認してください。");
         }
         await queueCaptureChange(async () => {
-          if (active) await invoke("start_output_capture", { sessionId, label, modelId });
+          if (active) await invoke("start_output_capture", { sessionId, label, modelId, thresholdDb });
         });
         if (!active) return;
         setNotice(null);
@@ -80,7 +82,7 @@ export function useOtherAudioCapture(sourceLanguage: SpeechLanguageCode, targetL
       clearTimeout(timer);
       void stop();
     };
-  }, [device, deviceRevision, enabled, modelId, sourceLanguage, targetLanguage]);
+  }, [device, deviceRevision, enabled, modelId, sourceLanguage, targetLanguage, thresholdDb]);
 
   return { enabled, notice };
 }

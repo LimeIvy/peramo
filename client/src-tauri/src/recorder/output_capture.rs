@@ -1,4 +1,7 @@
-use super::{recording_model_path, resample_to_16khz, transcribe};
+use super::{
+    exceeds_speech_threshold, recording_model_path, resample_to_16khz, speech_threshold_power,
+    transcribe,
+};
 use std::{
     collections::{HashSet, VecDeque},
     path::PathBuf,
@@ -17,11 +20,12 @@ const PLAYBACK_TAIL: Duration = Duration::from_millis(350);
 const MIN_VOICE_MS: usize = 160;
 const MAX_SECONDS: usize = 12;
 const MAX_PENDING: usize = 4;
-const VOICE_RMS: f32 = 0.0035;
+const DEFAULT_THRESHOLD_DB: f32 = -40.0;
 
 #[derive(Default)]
 pub struct OutputCaptureState {
     stream: Mutex<Option<OutputCapture>>,
+    meter: Mutex<Option<(String, cpal::Stream, Arc<Mutex<Utterances>>)>>,
     playback: Arc<Mutex<PlaybackGate>>,
 }
 
@@ -47,6 +51,8 @@ struct OutputCapture {
 
 #[derive(Default)]
 struct Utterances {
+    meter: Option<(Instant, f32)>,
+    threshold_power: f32,
     partial: Vec<f32>,
     last_voice: Option<Instant>,
     voiced_samples: usize,
@@ -56,10 +62,22 @@ struct Utterances {
 }
 
 impl Utterances {
+    fn new(threshold_db: Option<f32>) -> Self {
+        Self {
+            threshold_power: speech_threshold_power(threshold_db, DEFAULT_THRESHOLD_DB),
+            ..Self::default()
+        }
+    }
+
     fn push(&mut self, mono: Vec<f32>, now: Instant, rate: usize) {
+        if let Some(meter) = &mut self.meter {
+            let energy = mono.iter().map(|sample| sample * sample).sum::<f32>();
+            let level = if mono.is_empty() { 0.0 } else { (energy / mono.len() as f32).sqrt() };
+            *meter = (now, level);
+            return;
+        }
         self.finish_if_quiet(now, rate);
-        let energy = mono.iter().map(|sample| sample * sample).sum::<f32>();
-        let voiced = energy > mono.len() as f32 * VOICE_RMS.powi(2);
+        let voiced = exceeds_speech_threshold(&mono, self.threshold_power);
         if voiced {
             self.last_voice = Some(now);
             self.voiced_samples += mono.len();
@@ -185,10 +203,11 @@ pub fn start_output_capture(
     session_id: String,
     label: Option<String>,
     model_id: Option<String>,
+    threshold_db: Option<f32>,
 ) -> Result<(), String> {
     #[cfg(not(windows))]
     {
-        let _ = (app, state, session_id, label, model_id);
+        let _ = (app, state, session_id, label, model_id, threshold_db);
         Err("出力音声の取り込みはWindowsに対応しています。".into())
     }
     #[cfg(windows)]
@@ -202,7 +221,7 @@ pub fn start_output_capture(
         if config.channels == 0 || config.sample_rate == 0 {
             return Err("出力デバイスの音声形式が不正です。".into());
         }
-        let audio = Arc::new(Mutex::new(Utterances::default()));
+        let audio = Arc::new(Mutex::new(Utterances::new(threshold_db)));
         let playback = Arc::clone(&state.playback);
         let stream = match format.sample_format() {
             SampleFormat::F32 => loopback_stream::<f32>(&device, &config, audio.clone(), playback),
@@ -233,6 +252,72 @@ pub fn stop_output_capture(
         .as_ref()
         .is_some_and(|capture| capture.session_id == session_id)
     {
+        *slot = None;
+    }
+    Ok(())
+}
+
+#[tauri::command]
+pub fn start_output_meter(
+    state: tauri::State<'_, OutputCaptureState>,
+    session_id: String,
+    label: Option<String>,
+) -> Result<(), String> {
+    #[cfg(not(windows))]
+    {
+        let _ = (state, session_id, label);
+        Err("スピーカーテストはWindowsで利用できます。".into())
+    }
+    #[cfg(windows)]
+    {
+        let device = output_device(label.as_deref())?;
+        let format = device.default_output_config().map_err(|error| error.to_string())?;
+        let config = format.config();
+        if config.channels == 0 || config.sample_rate == 0 {
+            return Err("出力デバイスの音声形式が不正です。".into());
+        }
+        let audio = Arc::new(Mutex::new(Utterances {
+            meter: Some((Instant::now(), 0.0)),
+            ..Utterances::default()
+        }));
+        let gate = Arc::new(Mutex::new(PlaybackGate::default()));
+        let stream = match format.sample_format() {
+            SampleFormat::F32 => loopback_stream::<f32>(&device, &config, audio.clone(), gate),
+            SampleFormat::I16 => loopback_stream::<i16>(&device, &config, audio.clone(), gate),
+            SampleFormat::I32 => loopback_stream::<i32>(&device, &config, audio.clone(), gate),
+            SampleFormat::U16 => loopback_stream::<u16>(&device, &config, audio.clone(), gate),
+            format => Err(format!("未対応の出力音声形式です: {format}")),
+        }?;
+        stream.play().map_err(|error| error.to_string())?;
+        *state.meter.lock().map_err(|error| error.to_string())? = Some((session_id, stream, audio));
+        Ok(())
+    }
+}
+
+#[tauri::command]
+pub fn get_output_meter(
+    state: tauri::State<'_, OutputCaptureState>,
+    session_id: String,
+) -> Result<f32, String> {
+    let slot = state.meter.lock().map_err(|error| error.to_string())?;
+    let (_, _, audio) = slot.as_ref().filter(|(id, _, _)| id == &session_id)
+        .ok_or("スピーカーテストが開始されていません。")?;
+    let audio = audio.lock().map_err(|error| error.to_string())?;
+    if let Some(error) = &audio.stream_error {
+        return Err(error.clone());
+    }
+    let level = audio.meter.filter(|(at, _)| at.elapsed() < Duration::from_millis(150))
+        .map_or(0.0, |(_, level)| level);
+    Ok(level)
+}
+
+#[tauri::command]
+pub fn stop_output_meter(
+    state: tauri::State<'_, OutputCaptureState>,
+    session_id: String,
+) -> Result<(), String> {
+    let mut slot = state.meter.lock().map_err(|error| error.to_string())?;
+    if slot.as_ref().is_some_and(|(id, _, _)| id == &session_id) {
         *slot = None;
     }
     Ok(())
@@ -302,9 +387,10 @@ mod tests {
 
     #[test]
     fn silence_and_short_noise_do_not_form_utterances() {
-        let mut audio = Utterances::default();
+        let mut audio = Utterances::new(None);
         let now = Instant::now();
         audio.push(vec![0.0; 1000], now, 1000);
+        audio.push(vec![0.005; 400], now, 1000);
         audio.push(vec![0.05; 100], now, 1000);
         audio.finish_if_quiet(now + PAUSE, 1000);
         assert!(audio.ready.is_empty());
@@ -312,12 +398,22 @@ mod tests {
 
     #[test]
     fn speech_flushes_even_when_the_endpoint_stops_sending_packets() {
-        let mut audio = Utterances::default();
+        let mut audio = Utterances::new(None);
         let now = Instant::now();
         let voice = vec![0.05; 400];
         audio.push(voice.clone(), now, 1000);
         audio.finish_if_quiet(now + Duration::from_millis(400), 1000);
         assert!(audio.ready.is_empty());
+        audio.finish_if_quiet(now + PAUSE, 1000);
+        assert_eq!(audio.ready.pop_front(), Some(voice));
+    }
+
+    #[test]
+    fn lowering_threshold_keeps_quiet_speech() {
+        let mut audio = Utterances::new(Some(-55.0));
+        let now = Instant::now();
+        let voice = vec![0.005; 400];
+        audio.push(voice.clone(), now, 1000);
         audio.finish_if_quiet(now + PAUSE, 1000);
         assert_eq!(audio.ready.pop_front(), Some(voice));
     }

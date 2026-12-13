@@ -3,6 +3,7 @@ import { ChevronDown, CircleHelp, Headphones, Mic, Volume2 } from "lucide-react"
 import AudioDeviceSelect from "@/common/components/AudioDeviceSelect";
 import type { UiLocale } from "@/common/stores/uiLocaleStore";
 import { getMonitorOutput, isSpeechMonitorEnabled } from "@/features/tts/speechOutputs";
+import AudioThresholdTest from "./AudioThresholdTest";
 
 const labels = {
   ja: {
@@ -127,6 +128,16 @@ export default function OutputSettings({ locale, microphone, sampleDevices }: {
                 <h3 className="flex items-center gap-1.5 text-sm font-bold"><Icon aria-hidden="true" className="size-4" />{label}</h3>
                 <p className="text-sm text-neutral-600">{help}</p>
                 <AudioDeviceSelect devices={options} value={value} label={label} icon={Icon} onChange={change} onOpenChange={handleOutputOpen} fullWidth />
+                {Icon === Headphones && (
+                  <AudioThresholdTest
+                    key={value}
+                    locale={locale}
+                    label={locale === "ja" ? "スピーカー" : "Speaker"}
+                    source="output"
+                    deviceId={value}
+                    outputLabel={devices.find((device) => device.deviceId === value)?.label}
+                  />
+                )}
               </div>
             );
           })}

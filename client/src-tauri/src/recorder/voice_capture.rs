@@ -144,6 +144,45 @@ fn encode_recording_wav(samples: &[f32], sample_rate: u32) -> Vec<u8> {
 }
 
 #[tauri::command]
+pub(crate) fn start_mic_meter(
+    state: State<'_, RecorderState>,
+    session_id: String,
+    device_id: Option<String>,
+) -> Result<(), String> {
+    start_capture(&state, device_id, RecordingPurpose::Meter(session_id))
+}
+
+#[tauri::command]
+pub(crate) fn get_mic_meter(
+    state: State<'_, RecorderState>,
+    session_id: String,
+) -> Result<f32, String> {
+    let slot = state.recording.lock().map_err(|error| error.to_string())?;
+    let recording = slot.as_ref().filter(|item| {
+        matches!(&item.purpose, RecordingPurpose::Meter(id) if id == &session_id)
+    }).ok_or("マイクテストが開始されていません。")?;
+    let samples = recording.samples.lock().map_err(|error| error.to_string())?;
+    if let Some(error) = &samples.error {
+        return Err(error.clone());
+    }
+    Ok(samples.meter_level.unwrap_or(0.0))
+}
+
+#[tauri::command]
+pub(crate) fn stop_mic_meter(
+    state: State<'_, RecorderState>,
+    session_id: String,
+) -> Result<(), String> {
+    let mut slot = state.recording.lock().map_err(|error| error.to_string())?;
+    if slot.as_ref().is_some_and(|item| {
+        matches!(&item.purpose, RecordingPurpose::Meter(id) if id == &session_id)
+    }) {
+        *slot = None;
+    }
+    Ok(())
+}
+
+#[tauri::command]
 pub(crate) fn get_voice_capture_status(
     state: State<'_, RecorderState>,
     capture_id: String,
