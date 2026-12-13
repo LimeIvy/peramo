@@ -1,5 +1,5 @@
 import { Button, Spinner, type ButtonProps } from "@heroui/react";
-import { Mic, Square } from "lucide-react";
+import { AudioLines, Square } from "lucide-react";
 import { useState } from "react";
 import { AnimatePresence, motion } from "motion/react";
 
@@ -66,14 +66,14 @@ export default function MicButton({
               </motion.span>
             ) : (
               <motion.span
-                key="mic"
+                key="waveform"
                 className="absolute inline-flex items-center justify-center"
                 initial={{ opacity: 0, scale: 0.9 }}
                 animate={{ opacity: 1, scale: 1 }}
                 exit={{ opacity: 0, scale: 0.9 }}
                 transition={{ duration: 0.1, ease: "easeOut" }}
               >
-                <Mic
+                <AudioLines
                   aria-hidden="true"
                   size={40}
                   style={{ width: 32, height: 32 }}

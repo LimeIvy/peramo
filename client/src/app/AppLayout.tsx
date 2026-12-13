@@ -14,15 +14,20 @@ export default function AppLayout() {
   const { pathname } = useLocation();
   const navigate = useNavigate();
   const isSettings = pathname.startsWith("/settings");
-  const isStudy = pathname === "/study";
+  const isConversation = pathname === "/conversation";
+  const fillsHeight = isConversation || pathname === "/study";
   const busy = isUpdating(update);
   const text = updateLabels[locale];
 
   return (
-    <div className="flex h-screen bg-[#F7FAFC]">
+    <div className="flex h-dvh bg-[#F7FAFC]">
       <Sidebar inert={busy} />
 
-      <main className={cn("min-w-0 flex-1 overflow-y-auto", isStudy && "flex flex-col")}>
+      <main className={cn(
+        "min-w-0 flex-1",
+        fillsHeight && "flex flex-col",
+        isConversation ? "overflow-hidden" : "overflow-y-auto",
+      )}>
         {busy && (
           <div className="m-4 rounded-button border border-button-border bg-button-surface p-4 shadow-secondary">
             <AppUpdateProgress locale={locale} progress={update} />
@@ -37,7 +42,7 @@ export default function AppLayout() {
             </div>
           </div>
         )}
-        <div inert={busy} className={isStudy ? "flex min-h-0 flex-1 flex-col" : "min-h-full"}>
+        <div inert={busy} className={fillsHeight ? "flex min-h-0 flex-1 flex-col" : "min-h-full"}>
           <StartupStatus />
           <Outlet />
         </div>

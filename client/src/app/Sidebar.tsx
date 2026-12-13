@@ -22,7 +22,7 @@ export default function Sidebar({ inert = false }: { inert?: boolean }) {
     )?.to ?? "/conversation";
 
   return (
-    <aside inert={inert} lang={locale} className="w-52 shrink-0 border-r border-[#DDEBE8] bg-white p-4">
+    <aside inert={inert} lang={locale} className="w-52 shrink-0 overflow-y-auto border-r border-[#DDEBE8] bg-white p-4">
       <div className="flex items-center justify-center gap-2 mt-2 mb-8">
         <img
           alt="Peramo Logo"

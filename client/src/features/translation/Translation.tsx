@@ -22,8 +22,8 @@ export function Translation({ sourceLanguage, targetLanguage, interimText }: Pro
 
   useEffect(() => {
     const frame = requestAnimationFrame(() => {
-      const container = scrollRef.current;
-      container?.scrollTo({ top: container.scrollHeight, behavior: "smooth" });
+      // Only the scroll container is reversed so its bottom stays anchored as the composer grows.
+      scrollRef.current?.scrollTo({ top: 0, behavior: "auto" });
     });
     return () => cancelAnimationFrame(frame);
   }, [segments, interimText]);
@@ -52,8 +52,8 @@ export function Translation({ sourceLanguage, targetLanguage, interimText }: Pro
   }, [segments, sourceLanguage, targetLanguage, setTranslation, setTranslationFailed, mutateAsync]);
 
   return (
-    <div ref={scrollRef} className="mx-auto h-120 w-100 max-w-full overflow-y-auto rounded-2xl p-4">
-      <div className="flex min-h-full flex-col justify-end gap-4">
+    <div ref={scrollRef} className="mx-auto flex min-h-0 w-100 max-w-full flex-1 flex-col-reverse overflow-y-auto scrollbar-thin rounded-2xl p-4">
+      <div className="flex min-h-full shrink-0 flex-col justify-end gap-4">
         {!segments.length && !interimText && <p className="my-auto text-center text-sm text-muted-foreground">翻訳結果がここに表示されます</p>}
         {segments.map((segment) => (
           <TranslationBubble key={segment.id} segment={segment} languageCode={sourceLanguage} />
