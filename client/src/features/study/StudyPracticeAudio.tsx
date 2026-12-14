@@ -1,3 +1,5 @@
+import { useUiLocaleStore } from "@/common/stores/uiLocaleStore";
+import { studyMessages } from "./studyMessages";
 import { invoke } from "@tauri-apps/api/core";
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { useMicStore } from "@/features/stt/micStore";
@@ -16,17 +18,16 @@ type Capture = {
   timeout?: ReturnType<typeof setTimeout>;
 };
 
-function errorMessage(error: unknown, fallback: string) {
-  if (typeof error === "string" && error) return error;
-  return error instanceof Error ? error.message : fallback;
-}
+type RecordingError = { key: "captureFailed" | "startFailed" | "playFailed"; detail?: string };
 
 export function StudyPracticeAudio({ phrase }: { phrase: StudyPhrase }) {
+  const locale = useUiLocaleStore((state) => state.locale);
+  const labels = studyMessages[locale];
   const speech = useSpeech(phrase.targetLanguage, studySampleCache);
   const stopSample = speech.stop;
   const [recordingPhase, setRecordingPhase] = useState<RecordingPhase>("idle");
   const [errorSource, setErrorSource] = useState<"sample" | "recording">("sample");
-  const [recordingError, setRecordingError] = useState<string>();
+  const [recordingError, setRecordingError] = useState<RecordingError>();
   const captureRef = useRef<Capture | null>(null);
   const playbackRef = useRef<{ audio: HTMLAudioElement; url: string } | null>(null);
   const hasRecording = useSyncExternalStore(studyRecordingCache.subscribe, () => Boolean(studyRecordingCache.get(phrase.id)));
@@ -85,7 +86,7 @@ export function StudyPracticeAudio({ phrase }: { phrase: StudyPhrase }) {
     } catch (error) {
       if (captureRef.current === capture) {
         void cancelVoiceCapture(capture.id).catch(() => {});
-        setRecordingError(errorMessage(error, "録音を取得できませんでした。"));
+        setRecordingError({ key: "captureFailed", detail: String(error) });
       }
     } finally {
       if (captureRef.current === capture) {
@@ -117,7 +118,7 @@ export function StudyPracticeAudio({ phrase }: { phrase: StudyPhrase }) {
       if (captureRef.current === capture) {
         captureRef.current = null;
         setRecordingPhase("idle");
-        setRecordingError(errorMessage(error, "録音を開始できませんでした。"));
+        setRecordingError({ key: "startFailed", detail: String(error) });
       }
     }
   }
@@ -151,7 +152,7 @@ export function StudyPracticeAudio({ phrase }: { phrase: StudyPhrase }) {
       if (playbackRef.current?.audio !== audio) return;
       releasePlayback();
       setRecordingPhase("idle");
-      if (failed) setRecordingError("録音を再生できませんでした。");
+      if (failed) setRecordingError({ key: "playFailed" });
     };
     audio.onended = () => finish(false);
     audio.onerror = () => finish(true);
@@ -167,11 +168,12 @@ export function StudyPracticeAudio({ phrase }: { phrase: StudyPhrase }) {
 
   const phase = speech.status === "loading" ? "loading-sample"
     : speech.status === "playing" ? "playing-sample" : recordingPhase;
+  const recordingMessage = recordingError && [labels[recordingError.key], recordingError.detail].filter(Boolean).join(" ");
   return (
     <StudyAudioControls
       phase={phase}
       hasRecording={hasRecording}
-      error={errorSource === "sample" ? speech.error ?? undefined : recordingError}
+      error={errorSource === "sample" ? speech.error ?? undefined : recordingMessage}
       onSamplePress={toggleSample}
       onRecordPress={toggleRecording}
       onRecordingPress={togglePlayback}

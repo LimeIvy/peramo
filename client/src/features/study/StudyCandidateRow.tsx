@@ -1,5 +1,6 @@
+import { useUiLocaleStore } from "@/common/stores/uiLocaleStore";
 import { ChevronRight } from "lucide-react";
-import { getSpeechLanguage, type SpeechLanguageCode } from "@/common/data/speechLanguages";
+import { speechLanguageName, type SpeechLanguageCode } from "@/common/data/speechLanguages";
 
 export type StudyCandidate = {
   id: string;
@@ -14,6 +15,7 @@ export type StudyCandidateRowProps = {
 };
 
 export function StudyCandidateRow({ candidate, onSelect }: StudyCandidateRowProps) {
+  const locale = useUiLocaleStore((state) => state.locale);
   return (
     <button
       type="button"
@@ -27,7 +29,7 @@ export function StudyCandidateRow({ candidate, onSelect }: StudyCandidateRowProp
         <span lang={candidate.sourceLanguage} className="block wrap-anywhere leading-relaxed font-semibold">
           {candidate.sourceText}
         </span>
-        <span className="mt-1 block text-sm text-button-text/75">{getSpeechLanguage(candidate.targetLanguage).name}</span>
+        <span className="mt-1 block text-sm text-button-text/75">{speechLanguageName(candidate.targetLanguage, locale)}</span>
       </span>
       <ChevronRight aria-hidden="true" className="size-4 shrink-0 text-button-text/70 group-hover:text-button-text motion-safe:transition-transform motion-safe:group-hover:translate-x-0.5" />
     </button>

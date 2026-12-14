@@ -1,3 +1,5 @@
+import { useUiLocaleStore } from "@/common/stores/uiLocaleStore";
+import { studyMessages } from "./studyMessages";
 import { LoaderCircle, Mic, Play, Square } from "lucide-react";
 import AppButton from "@/common/components/ui/button";
 
@@ -16,6 +18,8 @@ export type StudyAudioControlsProps = {
 export function StudyAudioControls({
   phase, hasRecording, error, onSamplePress, onRecordPress, onRecordingPress,
 }: StudyAudioControlsProps) {
+  const locale = useUiLocaleStore((state) => state.locale);
+  const labels = studyMessages[locale];
   const loadingSample = phase === "loading-sample";
   const playingSample = phase === "playing-sample";
   const recording = phase === "recording";
@@ -28,36 +32,36 @@ export function StudyAudioControls({
   const RecordingIcon = playingRecording ? Square : Play;
 
   return (
-    <div role="group" aria-label="音声と録音" className="space-y-3">
+    <div role="group" aria-label={labels.audio} className="space-y-3">
       <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,14rem),1fr))] gap-3">
         <AppButton
-          className="w-full gap-2 px-3"
+          className="h-auto w-full gap-2 px-3 py-2 whitespace-normal"
           isDisabled={recording || preparingRecording || playingRecording}
           onPress={onSamplePress}
         >
           <SampleIcon aria-hidden="true" className={loadingSample ? "size-4 animate-spin" : "size-4"} />
-          {loadingSample ? "見本を準備中・キャンセル" : playingSample ? "見本を停止" : "見本を聞く"}
+          {loadingSample ? labels.cancelSample : playingSample ? labels.stopSample : labels.playSample}
         </AppButton>
         <AppButton
           variant="secondary"
-          className="w-full gap-2 px-3"
+          className="h-auto w-full gap-2 px-3 py-2 whitespace-normal"
           isDisabled={loadingSample || playingSample || playingRecording}
           isPending={preparingRecording}
           onPress={onRecordPress}
         >
           <PracticeIcon aria-hidden="true" className="size-4" />
-          {startingRecording ? "録音を準備中…" : finishingRecording ? "録音を処理中…" : recording ? "録音を停止" : "録音する"}
+          {startingRecording ? labels.starting : finishingRecording ? labels.processing : recording ? labels.stop : labels.record}
         </AppButton>
       </div>
       {hasRecording && (
         <AppButton
           variant="secondary"
-          className="w-full gap-2 px-3"
+          className="h-auto w-full gap-2 px-3 py-2 whitespace-normal"
           isDisabled={loadingSample || playingSample || recording || preparingRecording}
           onPress={onRecordingPress}
         >
           <RecordingIcon aria-hidden="true" className="size-4" />
-          {playingRecording ? "自分の録音を停止" : "自分の録音を聞く"}
+          {playingRecording ? labels.stopMine : labels.playMine}
         </AppButton>
       )}
       {error && <p role="alert" className="text-sm text-red-700">{error}</p>}

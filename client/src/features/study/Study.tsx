@@ -1,3 +1,5 @@
+import { useUiLocaleStore } from "@/common/stores/uiLocaleStore";
+import { studyMessages } from "./studyMessages";
 import { skipToken, useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import { isTauri } from "@tauri-apps/api/core";
 import { useEffect, useState } from "react";
@@ -11,6 +13,8 @@ import { StudyScreen } from "./StudyScreen";
 const searchDelayMs = 250;
 
 export default function Study() {
+  const locale = useUiLocaleStore((state) => state.locale);
+  const labels = studyMessages[locale];
   const [query, setQuery] = useState("");
   const [search, setSearch] = useState("");
   const [filters, setFilters] = useState<StudyCandidateFilters>({ targetLanguage: null });
@@ -55,14 +59,14 @@ export default function Study() {
 
   let loadState: StudyLoadState | undefined;
   if (!desktop) {
-    loadState = { message: "保存した会話はデスクトップ版で表示できます。" };
+    loadState = { message: labels.desktopOnly };
   } else if (searchPending || messages.isPending) {
-    loadState = { message: "会話候補を読み込んでいます…" };
+    loadState = { message: labels.loadingCandidates };
   } else if (messages.isFetchNextPageError) {
-    loadState = { message: "続きの会話候補を読み込めませんでした。", onRetry: loadMore };
+    loadState = { message: labels.loadMoreFailed, onRetry: loadMore };
   } else if (messages.isError) {
     loadState = {
-      message: "会話候補を読み込めませんでした。",
+      message: labels.loadFailed,
       onRetry: () => { void messages.refetch({ cancelRefetch: false }); },
     };
   }
@@ -74,7 +78,7 @@ export default function Study() {
       practice = {
         onBack,
         loadState: {
-          message: "会話の詳細を読み込めませんでした。",
+          message: labels.detailFailed,
           onRetry: () => { void detail.refetch({ cancelRefetch: false }); },
         },
       };
@@ -85,7 +89,7 @@ export default function Study() {
         audio: <StudyPracticeAudio key={detail.data.id} phrase={detail.data} />,
       };
     } else {
-      practice = { onBack, loadState: { message: "会話の詳細を読み込んでいます…" } };
+      practice = { onBack, loadState: { message: labels.loadingDetail } };
     }
   }
 

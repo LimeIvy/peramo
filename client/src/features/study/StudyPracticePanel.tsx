@@ -1,7 +1,9 @@
+import { useUiLocaleStore } from "@/common/stores/uiLocaleStore";
+import { studyMessages } from "./studyMessages";
 import { ArrowLeft } from "lucide-react";
 import type { ReactNode } from "react";
 import AppButton from "@/common/components/ui/button";
-import { getSpeechLanguage } from "@/common/data/speechLanguages";
+import { speechLanguageName } from "@/common/data/speechLanguages";
 import type { StudyCandidate } from "./StudyCandidateRow";
 import { StudyLoadStatus, type StudyLoadState } from "./StudyLoadStatus";
 
@@ -44,26 +46,28 @@ function renderTranslation({ translatedText, readings }: StudyPhrase) {
 }
 
 export function StudyPracticePanel({ phrase, audio, onBack, loadState }: StudyPracticePanelProps) {
+  const locale = useUiLocaleStore((state) => state.locale);
+  const labels = studyMessages[locale];
   return (
     <div className="space-y-5">
       <div>
         <AppButton onPress={onBack} className="gap-2">
           <ArrowLeft aria-hidden="true" className="size-4" />
-          会話候補へ戻る
+          {labels.back}
         </AppButton>
       </div>
-      <h2 className="text-lg font-bold">発音練習</h2>
+      <h2 className="text-lg font-bold">{labels.practice}</h2>
 
       {phrase ? (
         <div className="space-y-5 rounded-button border border-button-border bg-button-surface p-5 sm:p-6">
           <div>
-            <p className="text-sm font-semibold text-button-text/75">{getSpeechLanguage(phrase.targetLanguage).name}</p>
+            <p className="text-sm font-semibold text-button-text/75">{speechLanguageName(phrase.targetLanguage, locale)}</p>
             <p lang={phrase.targetLanguage} className="mt-2 wrap-anywhere text-2xl leading-[1.9] font-bold sm:text-3xl">
               {renderTranslation(phrase)}
             </p>
           </div>
           <div className="border-t border-button-border pt-4">
-            <p className="text-sm font-semibold text-button-text/75">元の発言</p>
+            <p className="text-sm font-semibold text-button-text/75">{labels.original}</p>
             <p lang={phrase.sourceLanguage} className="mt-1 wrap-anywhere leading-relaxed">{phrase.sourceText}</p>
           </div>
           {audio}
