@@ -1,3 +1,4 @@
+import { ttsText } from "./ttsLabels";
 import type { SpeechLanguageCode } from "@/common/data/speechLanguages";
 import { generateZonosSpeech, type ZonosSpeaker } from "./zonosApi";
 
@@ -7,7 +8,7 @@ const apiUrl = (
 
 export async function generateSpeech(text: string, signal?: AbortSignal): Promise<Blob> {
   const trimmedText = text.trim();
-  if (!trimmedText) throw new Error("読み上げる文章がありません。");
+  if (!trimmedText) throw new Error(ttsText().empty);
 
   const response = await fetch(`${apiUrl}/api/v1/tts`, {
     method: "POST",
@@ -18,12 +19,12 @@ export async function generateSpeech(text: string, signal?: AbortSignal): Promis
 
   if (!response.ok) {
     const messages: Record<number, string> = {
-      422: "読み上げる文章を確認してください。",
-      502: "音声生成に失敗しました。",
-      503: "音声生成サービスを利用できません。",
-      504: "音声生成がタイムアウトしました。",
+      422: ttsText().invalid,
+      502: ttsText().failed,
+      503: ttsText().unavailable,
+      504: ttsText().timeout,
     };
-    throw new Error(messages[response.status] ?? `音声生成に失敗しました（${response.status}）。`);
+    throw new Error(messages[response.status] ?? `${ttsText().failed} (HTTP ${response.status})`);
   }
   return response.blob();
 }

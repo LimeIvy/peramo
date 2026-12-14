@@ -1,3 +1,6 @@
+import VoiceErrorMessage, { type VoiceError } from "./VoiceError";
+import { useUiLocaleStore } from "@/common/stores/uiLocaleStore";
+import { voiceLabels } from "./voiceLabels";
 import { Spinner } from "@heroui/react";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import AppButton from "@/common/components/ui/button";
@@ -14,9 +17,11 @@ type VoiceProfileRegistrationProps = {
 };
 
 export default function VoiceProfileRegistration({ take, onSaved, onCancel }: VoiceProfileRegistrationProps) {
+  const locale = useUiLocaleStore((state) => state.locale);
+  const text = voiceLabels[locale];
   const [name, setName] = useState("");
   const [isSaving, setIsSaving] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<VoiceError | null>(null);
   const request = useRef<AbortController | null>(null);
 
   useEffect(() => () => {
@@ -28,7 +33,7 @@ export default function VoiceProfileRegistration({ take, onSaved, onCancel }: Vo
     if (request.current) return;
     const trimmedName = name.trim();
     if (!trimmedName || Array.from(trimmedName).length > 40 || /\p{Cc}/u.test(trimmedName)) {
-      setError("プロファイル名を1〜40文字で入力してください。");
+      setError(text.nameHint);
       return;
     }
 
@@ -47,8 +52,8 @@ export default function VoiceProfileRegistration({ take, onSaved, onCancel }: Vo
     } catch (cause) {
       if (!controller.signal.aborted) {
         setError(cause instanceof DOMException && cause.name === "TimeoutError"
-          ? "ZONOS3への登録がタイムアウトしました。もう一度お試しください。"
-          : cause instanceof Error ? cause.message : String(cause));
+          ? text.saveTimeout
+          : cause instanceof Error ? cause.message : { detail: String(cause) });
       }
     } finally {
       request.current = null;
@@ -58,14 +63,14 @@ export default function VoiceProfileRegistration({ take, onSaved, onCancel }: Vo
 
   return (
     <form className="space-y-4" onSubmit={(event) => void register(event)}>
-      <h2 className="text-lg font-bold">音声プロファイルを登録</h2>
+      <h2 className="text-lg font-bold">{text.saveTitle}</h2>
       <div className="space-y-2">
-        <label className="block text-sm font-semibold" htmlFor="voice-profile-name">プロファイル名</label>
+        <label className="block text-sm font-semibold" htmlFor="voice-profile-name">{text.profileName}</label>
         <input
           id="voice-profile-name"
           className="h-12 w-full max-w-sm rounded-button border border-button-border bg-button-surface px-4 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary-shadow"
           value={name}
-          placeholder="自分の声"
+          placeholder={text.myVoice}
           maxLength={80}
           autoComplete="off"
           aria-describedby="voice-profile-name-help"
@@ -75,18 +80,18 @@ export default function VoiceProfileRegistration({ take, onSaved, onCancel }: Vo
             setError(null);
           }}
         />
-        <p id="voice-profile-name-help" className="text-sm text-slate-600">1〜40文字で入力してください。</p>
+        <p id="voice-profile-name-help" className="text-sm text-slate-600">{text.nameHint}</p>
       </div>
       {isSaving && (
         <p role="status" className="flex items-center gap-2 text-sm">
           <Spinner aria-hidden="true" size="sm" color="current" />
-          音声プロファイルを登録中…
+          {text.saving}
         </p>
       )}
-      {error && <p role="alert" className="text-sm text-red-700 wrap-anywhere">{error}</p>}
+      {error && <VoiceErrorMessage error={error} summary={text.profileError} />}
       <div className="flex flex-wrap gap-3">
-        <AppButton type="submit" isDisabled={!name.trim() || isSaving}>登録して保存</AppButton>
-        <AppButton type="button" variant="secondary" isDisabled={isSaving} onPress={onCancel}>録り直す</AppButton>
+        <AppButton type="submit" isDisabled={!name.trim() || isSaving}>{text.save}</AppButton>
+        <AppButton type="button" variant="secondary" isDisabled={isSaving} onPress={onCancel}>{text.retryRecording}</AppButton>
       </div>
     </form>
   );

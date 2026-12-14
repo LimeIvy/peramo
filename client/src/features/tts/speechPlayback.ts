@@ -1,3 +1,4 @@
+import { ttsText } from "./ttsLabels";
 import { getSpeechOutputs, selectSpeechOutput, suppressOtherCapture } from "./speechOutputs";
 
 export class SpeechPlaybackQueue {
@@ -33,7 +34,7 @@ export async function playSpeechBlob(blob: Blob, signal: AbortSignal, onStart: (
           player.onended = null;
           if (--remaining === 0) resolve();
         };
-        player.onerror = () => reject(new Error("音声を再生できませんでした。"));
+        player.onerror = () => reject(new Error(ttsText().playError));
       }
     });
     const started = async () => {

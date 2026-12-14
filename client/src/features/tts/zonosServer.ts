@@ -1,3 +1,4 @@
+import { ttsText } from "./ttsLabels";
 import { invoke } from "@tauri-apps/api/core";
 import { bytesToBase64 } from "@/common/lib/base64";
 import { loadSelectedVoiceProfile, loadVoiceProfile } from "@/features/voice-registration/voiceProfiles";
@@ -20,10 +21,10 @@ let registration: {
 
 export async function getReadyZonos() {
   const result = await getZonosStatus();
-  if (result.status === "failed") throw new Error(result.message);
-  if (result.status === "starting") throw new Error("ZONOS3は起動中です。準備ができてから再試行してください。");
+  if (result.status === "failed") throw new Error(`${ttsText().setupError} ${result.message}`);
+  if (result.status === "starting") throw new Error(ttsText().notReady);
   if (result.status !== "ready") {
-    throw new Error("設定の「読み上げ」でローカルを選択し、ZONOS3の準備完了を待ってください。");
+    throw new Error(ttsText().chooseLocal);
   }
   return result;
 }
@@ -39,7 +40,7 @@ export async function getZonosSpeaker(
     : undefined;
   const embedding = saved ? bytesToBase64(Uint8Array.from(saved.embeddingNpy)) : devEmbedding;
   if (!embedding) {
-    throw new Error("「声を生成」タブで音声プロファイルを登録してください。");
+    throw new Error(ttsText().needProfile);
   }
 
   const result = await getReadyZonos();

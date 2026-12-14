@@ -1,3 +1,5 @@
+import { useUiLocaleStore } from "@/common/stores/uiLocaleStore";
+import { ttsLabels } from "./ttsLabels";
 import { useEffect, useRef, useState } from "react";
 import AppButton from "@/common/components/ui/button";
 import type { SpeechLanguageCode } from "@/common/data/speechLanguages";
@@ -5,6 +7,7 @@ import { requestSpeech } from "./ttsApi";
 import { getZonosSpeaker } from "./zonosServer";
 
 export default function ZonosSpeechCheck() {
+  const labels = ttsLabels[useUiLocaleStore((state) => state.locale)];
   const requestRef = useRef<AbortController | null>(null);
   const urlRef = useRef<string | null>(null);
   const [audioUrl, setAudioUrl] = useState<string | null>(null);
@@ -48,7 +51,7 @@ export default function ZonosSpeechCheck() {
   }
 
   return (
-    <section aria-label="ZONOS3の音声生成確認" className="space-y-3 p-4">
+    <section aria-label={labels.speechCheck} className="space-y-3 p-4">
       <div className="flex flex-wrap gap-2">
         <AppButton
           isDisabled={isPending}
@@ -56,7 +59,7 @@ export default function ZonosSpeechCheck() {
             void generate("こんにちは。音声生成のテストです。", "ja-JP")
           }
         >
-          日本語の音声を生成
+          {labels.testJapanese}
         </AppButton>
         <AppButton
           isDisabled={isPending}
@@ -64,11 +67,11 @@ export default function ZonosSpeechCheck() {
             void generate("Hello. This is a speech generation test.", "en-US")
           }
         >
-          英語の音声を生成
+          {labels.testEnglish}
         </AppButton>
       </div>
       <div aria-live="polite">
-        {isPending && <p>生成中…</p>}
+        {isPending && <p>{labels.generating}</p>}
         {error && <p>{error}</p>}
       </div>
       {audioUrl && <audio key={audioUrl} controls src={audioUrl} />}

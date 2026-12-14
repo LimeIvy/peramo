@@ -1,3 +1,6 @@
+import type { VoiceError } from "./VoiceError";
+import { useUiLocaleStore } from "@/common/stores/uiLocaleStore";
+import { voiceLabels } from "./voiceLabels";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { verifyTranscript } from "./challenges";
 import {
@@ -15,11 +18,13 @@ type VoiceReadingProps = {
 };
 
 export default function VoiceReading({ setup, script, onComplete, onCancel }: VoiceReadingProps) {
+  const locale = useUiLocaleStore((state) => state.locale);
+  const text = voiceLabels[locale];
   const [phase, setPhase] = useState<RecordingPhase>("idle");
   const [elapsedSeconds, setElapsedSeconds] = useState(0);
   const [transcript, setTranscript] = useState("");
   const [take, setTake] = useState<VoiceTake | null>(null);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<VoiceError | null>(null);
   const activeCapture = useRef<string | null>(null);
   const stopping = useRef(false);
   const { microphone, whisperModel } = setup;
@@ -50,7 +55,7 @@ export default function VoiceReading({ setup, script, onComplete, onCancel }: Vo
     } catch (cause) {
       if (activeCapture.current !== id) return;
       activeCapture.current = null;
-      setError(String(cause));
+      setError({ detail: String(cause) });
       setPhase("idle");
     }
   }
@@ -65,19 +70,19 @@ export default function VoiceReading({ setup, script, onComplete, onCancel }: Vo
       if (activeCapture.current !== id) return;
       setTranscript(result?.transcript ?? "");
       if (!result || !verifyTranscript(script, result.transcript, whisperModel.id)) {
-        setError("読み上げを確認できませんでした。台本を最初から読み上げてください。");
+        setError(text.wrongScript);
       } else {
         setTake({ samples: new Float32Array(result.samples), sampleRate: result.sampleRate });
       }
     } catch (cause) {
-      if (activeCapture.current === id) setError(String(cause));
+      if (activeCapture.current === id) setError({ detail: String(cause) });
     } finally {
       if (activeCapture.current === id) {
         activeCapture.current = null;
         setPhase("review");
       }
     }
-  }, [script, whisperModel.id]);
+  }, [script, whisperModel.id, text.wrongScript]);
 
   useEffect(() => {
     const id = activeCapture.current;
@@ -103,7 +108,7 @@ export default function VoiceReading({ setup, script, onComplete, onCancel }: Vo
         stopping.current = true;
         activeCapture.current = null;
         void cancelVoiceCapture(id).catch(() => {});
-        setError(String(cause));
+        setError({ detail: String(cause) });
         setPhase("review");
         return;
       }

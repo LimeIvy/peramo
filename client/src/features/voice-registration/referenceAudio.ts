@@ -1,3 +1,4 @@
+import { voiceText } from "./voiceLabels";
 import type { VoiceTake } from "./voiceCapture";
 
 const SAMPLE_RATE = 44_100;
@@ -5,7 +6,7 @@ const SILENCE_RMS = 0.008;
 
 function trimTake({ samples, sampleRate }: VoiceTake): Float32Array {
   if (!samples.length || !Number.isInteger(sampleRate) || sampleRate <= 0) {
-    throw new Error("録音データを読み込めませんでした。");
+    throw new Error(voiceText().invalidRecording);
   }
   const frames = Math.max(1, Math.round(sampleRate * 0.02));
   let first = -1;
@@ -21,7 +22,7 @@ function trimTake({ samples, sampleRate }: VoiceTake): Float32Array {
       last = end;
     }
   }
-  if (first === -1) throw new Error("読み上げ音声を取得できませんでした。");
+  if (first === -1) throw new Error(voiceText().noVoice);
   const padding = Math.round(sampleRate * 0.12);
   return samples.subarray(Math.max(0, first - padding), Math.min(samples.length, last + padding));
 }

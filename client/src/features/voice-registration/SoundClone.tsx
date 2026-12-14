@@ -1,3 +1,5 @@
+import { useUiLocaleStore } from "@/common/stores/uiLocaleStore";
+import { voiceLabels } from "./voiceLabels";
 import { useState } from "react";
 import AppButton from "@/common/components/ui/button";
 import Stepper from "@/common/components/ui/stepper";
@@ -11,9 +13,10 @@ import VoiceReading from "./VoiceReading";
 import type { VoiceTake } from "./voiceCapture";
 import { pickRecordingScript } from "./challenges";
 
-const steps = ["準備", "録音", "登録"];
-
 export default function SoundClone() {
+  const locale = useUiLocaleStore((state) => state.locale);
+  const text = voiceLabels[locale];
+  const steps = [text.prepare, text.record, text.register];
   const [isCreating, setIsCreating] = useState(false);
   const [preparation, setPreparation] = useState<VoiceRegistrationSetup | null>(null);
   const [script, setScript] = useState("");
@@ -49,9 +52,9 @@ export default function SoundClone() {
   return (
     <section className="mx-auto w-full max-w-2xl space-y-6 p-6 text-button-text">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <h1 className="text-2xl font-black">音声プロファイルを作成</h1>
+        <h1 className="text-2xl font-black">{text.createTitle}</h1>
         {activeStep === 0 && (
-          <AppButton variant="secondary" onPress={returnToList}>一覧に戻る</AppButton>
+          <AppButton variant="secondary" onPress={returnToList}>{text.back}</AppButton>
         )}
       </div>
 
@@ -65,9 +68,9 @@ export default function SoundClone() {
       <div className="space-y-4 rounded-button border border-button-border bg-button-surface p-5 shadow-secondary">
         {saved ? (
           <>
-            <h2 className="text-lg font-bold">音声プロファイルを保存しました</h2>
+            <h2 className="text-lg font-bold">{text.saved}</h2>
             <p role="status" className="text-sm text-slate-600 wrap-anywhere">{saved.name}</p>
-            <AppButton variant="secondary" onPress={returnToList}>一覧に戻る</AppButton>
+            <AppButton variant="secondary" onPress={returnToList}>{text.back}</AppButton>
           </>
         ) : take ? (
           <VoiceProfileRegistration take={take} onSaved={completeRegistration} onCancel={() => setTake(null)} />

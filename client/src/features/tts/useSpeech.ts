@@ -1,3 +1,4 @@
+import { ttsText } from "./ttsLabels";
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { SpeechLanguageCode } from "@/common/data/speechLanguages";
 import { getSpeechCacheKey, requestSpeech, type SpeechRequest } from "./ttsApi";
@@ -49,7 +50,7 @@ export function useSpeech(
       const provider = profileId === undefined ? useTtsStore.getState().provider : "zonos3";
       let request: SpeechRequest;
       if (provider === "zonos3") {
-        if (!language) throw new Error("翻訳先の言語を取得できませんでした。");
+        if (!language) throw new Error(ttsText().noTarget);
         const speaker = await getZonosSpeaker(signal, { profileId });
         request = { provider, text, language, speaker };
       } else {
@@ -73,8 +74,8 @@ export function useSpeech(
       if (controllerRef.current !== controller) return;
       setError(
         cause instanceof TypeError
-          ? "音声生成サービスに接続できません。サーバーの起動と接続先を確認してください。"
-          : cause instanceof Error ? cause.message : "音声の取得または再生に失敗しました。",
+          ? ttsText().offline
+          : cause instanceof Error ? cause.message : ttsText().speechError,
       );
     } finally {
       if (controllerRef.current === controller) {

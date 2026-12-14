@@ -1,3 +1,4 @@
+import { ttsText } from "./ttsLabels";
 import { invoke, isTauri } from "@tauri-apps/api/core";
 
 export function getMonitorOutput(): string {
@@ -40,10 +41,10 @@ export async function selectSpeechOutput(
   device: string,
 ) {
   if (device === "default") return;
-  if (!target.setSinkId) throw new Error("この環境では音声の出力先を選択できません。");
+  if (!target.setSinkId) throw new Error(ttsText().noSink);
   try {
     await target.setSinkId(device);
   } catch {
-    throw new Error("選択した音声出力先を使用できません。スピーカー設定を確認してください。");
+    throw new Error(ttsText().badSink);
   }
 }

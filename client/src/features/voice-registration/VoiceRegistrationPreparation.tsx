@@ -1,3 +1,6 @@
+import VoiceErrorMessage, { type VoiceError } from "./VoiceError";
+import { useUiLocaleStore } from "@/common/stores/uiLocaleStore";
+import { voiceLabels } from "./voiceLabels";
 import { invoke } from "@tauri-apps/api/core";
 import { useEffect, useRef, useState } from "react";
 import MicSelect, { type AudioInputDevice } from "@/common/components/MicSelect";
@@ -14,6 +17,8 @@ export type VoiceRegistrationSetup = Awaited<ReturnType<typeof prepareVoiceRegis
 export default function VoiceRegistrationPreparation({
   onStart,
 }: { onStart: (setup: VoiceRegistrationSetup) => void }) {
+  const locale = useUiLocaleStore((state) => state.locale);
+  const text = voiceLabels[locale];
   const deviceId = useMicStore((state) => state.micDeviceId);
   const setDeviceId = useMicStore((state) => state.setMicDeviceId);
   const provider = useTtsStore((state) => state.provider);
@@ -23,7 +28,7 @@ export default function VoiceRegistrationPreparation({
   const [isLoading, setIsLoading] = useState(true);
   const [reload, setReload] = useState(0);
   const [isChecking, setIsChecking] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<VoiceError | null>(null);
   const [isTesting, setIsTesting] = useState(false);
   const [level, setLevel] = useState(0);
   const [testResult, setTestResult] = useState<string | null>(null);
@@ -41,7 +46,7 @@ export default function VoiceRegistrationPreparation({
       setDevices(devices);
       setModels(models);
     }).catch((cause: unknown) => {
-      if (active) setError(String(cause));
+      if (active) setError({ detail: String(cause) });
     }).finally(() => {
       if (active) setIsLoading(false);
     });
@@ -60,7 +65,7 @@ export default function VoiceRegistrationPreparation({
     setTestResult(null);
     setLevel(0);
     if (useMicStore.getState().recordingStatus !== "idle") {
-      setError("会話タブの録音・文字起こしが終わってから試してください。");
+      setError(text.wait);
       return;
     }
 
@@ -81,11 +86,11 @@ export default function VoiceRegistrationPreparation({
       }
       if (testId.current === id) {
         setTestResult(heardInput
-          ? "マイクの入力を確認しました。"
-          : "入力を確認できませんでした。マイクを選び直すか、入力音量を確認してください。");
+          ? text.micOk
+          : text.micFailed);
       }
     } catch (cause) {
-      if (testId.current === id) setError(String(cause));
+      if (testId.current === id) setError({ detail: String(cause) });
     } finally {
       await cancelVoiceCapture(id).catch(() => {});
       if (testId.current === id) {
@@ -101,7 +106,7 @@ export default function VoiceRegistrationPreparation({
     try {
       onStart(await prepareVoiceRegistration());
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : String(cause));
+      setError(cause instanceof Error ? cause.message : { detail: String(cause) });
     } finally {
       setIsChecking(false);
     }
@@ -109,16 +114,16 @@ export default function VoiceRegistrationPreparation({
 
   return (
     <div className="space-y-4">
-      <h2 className="text-lg font-bold">登録前の準備</h2>
-      <p className="text-sm text-slate-600">マイクを使い、表示される台本を普段の話し方で通して読み上げます。</p>
+      <h2 className="text-lg font-bold">{text.preparation}</h2>
+      <p className="text-sm text-slate-600">{text.instructions}</p>
       <dl className="space-y-2 rounded-button border border-button-border bg-button-muted p-4 text-sm">
         <div className="flex flex-wrap gap-x-3">
-          <dt className="text-slate-600">現在の読み上げモデル</dt>
+          <dt className="text-slate-600">{text.currentModel}</dt>
           <dd className="font-semibold">{provider === "zonos3" ? "ZONOS3-Mini" : "CosyVoice 3"}</dd>
         </div>
         <div className="flex flex-wrap gap-x-3">
-          <dt className="text-slate-600">読み上げの確認に使うWhisper</dt>
-          <dd className="font-semibold">{isLoading ? "確認中…" : model?.name ?? "設定画面で選択してください"}</dd>
+          <dt className="text-slate-600">{text.whisper}</dt>
+          <dd className="font-semibold">{isLoading ? text.checkingModel : model?.name ?? text.chooseModel}</dd>
         </div>
       </dl>
       <div className="flex flex-wrap items-center gap-3">
@@ -133,7 +138,7 @@ export default function VoiceRegistrationPreparation({
           isDisabled={!microphone || isTesting || isChecking}
           onPress={() => void testMicrophone()}
         >
-          {isTesting ? "テスト中…" : "マイクをテスト"}
+          {isTesting ? text.testing : text.testMic}
         </AppButton>
         {!microphone && !isLoading && (
           <AppButton variant="secondary" onPress={() => {
@@ -141,15 +146,15 @@ export default function VoiceRegistrationPreparation({
             setIsLoading(true);
             setReload((value) => value + 1);
           }}>
-            マイク一覧を再取得
+            {text.refreshMic}
           </AppButton>
         )}
       </div>
       {isTesting && (
         <div className="space-y-2">
-          <p className="text-sm text-slate-600">普段の声で話してください。</p>
+          <p className="text-sm text-slate-600">{text.speak}</p>
           <div
-            role="meter" aria-label="マイクの入力レベル"
+            role="meter" aria-label={text.level}
             aria-valuemin={0} aria-valuemax={100} aria-valuenow={level}
             className="h-3 overflow-hidden rounded-full bg-button-border"
           >
@@ -158,9 +163,9 @@ export default function VoiceRegistrationPreparation({
         </div>
       )}
       {testResult && <p role="status" className="text-sm text-slate-600">{testResult}</p>}
-      {error && <p role="alert" className="text-sm text-red-700 wrap-anywhere">{error}</p>}
+      {error && <VoiceErrorMessage error={error} summary={text.preparationError} />}
       <AppButton isDisabled={isLoading || isTesting || isChecking} onPress={() => void handleStart()}>
-        {isChecking ? "準備を確認中…" : "登録を始める"}
+        {isChecking ? text.checkSetup : text.startSetup}
       </AppButton>
     </div>
   );

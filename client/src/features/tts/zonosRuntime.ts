@@ -1,3 +1,4 @@
+import { ttsText } from "./ttsLabels";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { create } from "zustand";
@@ -65,7 +66,7 @@ export async function applyZonosProvider(provider: TtsProvider) {
         return;
       }
       if (result.status === "failed") throw new Error(result.message);
-      if (result.status === "stopped") throw new Error("ZONOS3-Miniが停止しています。");
+      if (result.status === "stopped") throw new Error(ttsText().stopped);
       await new Promise<void>((resolve) => setTimeout(resolve, 500));
     }
   } catch (error) {

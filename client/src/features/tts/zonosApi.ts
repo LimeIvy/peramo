@@ -1,3 +1,4 @@
+import { ttsText } from "./ttsLabels";
 import { getSpeechLanguage, type SpeechLanguageCode } from "@/common/data/speechLanguages";
 import { bytesToBase64 } from "@/common/lib/base64";
 
@@ -29,7 +30,7 @@ async function requestZonos(
 
   if (!response.ok) {
     throw new Error(
-      `ZONOS3 ${path} が失敗しました（HTTP ${response.status}）。`,
+      `${ttsText().failed} ZONOS3 ${path} (HTTP ${response.status})`,
     );
   }
 
@@ -52,7 +53,7 @@ async function registerZonosSpeaker(
   const speaker = (await response.json()) as { id?: unknown };
 
   if (typeof speaker.id !== "string" || !speaker.id) {
-    throw new Error("ZONOS3から話者IDを取得できませんでした。");
+    throw new Error(ttsText().noSpeaker);
   }
 
   return { baseUrl, sessionId, speakerId: speaker.id };
@@ -92,7 +93,7 @@ export async function extractZonosEmbedding(
   const data = (await response.json()) as { id?: unknown; embedding?: unknown };
   if (data.id !== speaker.speakerId || !Array.isArray(data.embedding) || data.embedding.length !== 192 ||
       !data.embedding.every((value) => typeof value === "number" && Number.isFinite(value))) {
-    throw new Error("ZONOS3から有効な話者データを取得できませんでした。");
+    throw new Error(ttsText().badSpeaker);
   }
   return data.embedding;
 }
@@ -105,7 +106,7 @@ export async function generateZonosSpeech(
 ): Promise<Blob> {
   signal?.throwIfAborted();
   const trimmedText = text.trim();
-  if (!trimmedText) throw new Error("読み上げる文章がありません。");
+  if (!trimmedText) throw new Error(ttsText().empty);
   const zonosLanguage = getSpeechLanguage(language).zonos;
 
   const response = await requestZonos(
@@ -128,7 +129,7 @@ export async function generateZonosSpeech(
   );
   const audio = await response.blob();
   if (audio.type !== "audio/wav" || audio.size <= 44) {
-    throw new Error("ZONOS3からWAV音声を取得できませんでした。");
+    throw new Error(ttsText().badWav);
   }
   return audio;
 }
