@@ -1,5 +1,9 @@
+import { useUiLocaleStore } from "@/common/stores/uiLocaleStore";
+import { useUiMessages } from "@/common/data/uiMessages";
 import { ListBox, Select } from "@heroui/react";
-import { speechLanguages, type SpeechLanguage, type SpeechLanguageCode } from "@/common/data/speechLanguages";
+import { speechLanguageName, speechLanguages, type SpeechLanguage, type SpeechLanguageCode } from "@/common/data/speechLanguages";
+
+type LanguageOption = Omit<SpeechLanguage, "name"> & { name: string };
 
 type LanguageSelectProps = {
   value: SpeechLanguageCode;
@@ -8,10 +12,13 @@ type LanguageSelectProps = {
 
 function LanguageSelect({ value, onChange }: LanguageSelectProps) {
 
+  const locale = useUiLocaleStore((state) => state.locale);
+  const labels = useUiMessages();
+  const languages = speechLanguages.map((item) => ({ ...item, name: speechLanguageName(item.code, locale) }));
   return (
-    <Select<SpeechLanguage, "single">
-      aria-label="言語"
-      placeholder="言語を選択"
+    <Select<LanguageOption, "single">
+      aria-label={labels.language}
+      placeholder={labels.selectLanguage}
       selectedKey={value}
       onSelectionChange={(key) => {
         const language = speechLanguages.find((item) => item.code === key);
@@ -24,7 +31,7 @@ function LanguageSelect({ value, onChange }: LanguageSelectProps) {
       </Select.Trigger>
 
       <Select.Popover>
-        <ListBox<SpeechLanguage> items={speechLanguages}>
+        <ListBox<LanguageOption> items={languages}>
           {(item) => (
             <ListBox.Item id={item.code} textValue={item.name}>
               <span className="flex items-center gap-2">

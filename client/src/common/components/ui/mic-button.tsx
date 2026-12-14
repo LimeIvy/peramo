@@ -1,3 +1,4 @@
+import { useUiMessages } from "@/common/data/uiMessages";
 import { Button, Spinner, type ButtonProps } from "@heroui/react";
 import { AudioLines, Square } from "lucide-react";
 import { useState } from "react";
@@ -27,6 +28,7 @@ export default function MicButton({
     onRecordingChange?.(nextValue);
   };
 
+  const labels = useUiMessages();
   return (
     <Button
       {...props}
@@ -37,7 +39,7 @@ export default function MicButton({
         "aspect-square h-14 min-h-14 max-h-14 w-14 min-w-14 max-w-14 rounded-full border-0 bg-primary p-0 text-button-surface shadow-none outline-none ring-0 hover:bg-primary-hover",
         props.className,
       )}
-      aria-label={isRecording ? "録音停止" : "録音開始"}
+      aria-label={isRecording ? labels.stopRecording : labels.startRecording}
       aria-pressed={isRecording}
       aria-busy={isLoading}
       onPress={isLoading ? undefined : toggleRecording}

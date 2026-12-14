@@ -1,3 +1,5 @@
+import type { MessageLocale } from "@/common/stores/uiLocaleStore";
+
 export const speechLanguages = [
   { code: "zh-CN", name: "中国語", flag: "/flags/cn.png", whisper: "zh", plamo: "zh", zonos: "cmn" },
   { code: "en-US", name: "英語", flag: "/flags/us.png", whisper: "en", plamo: "en", zonos: "en_us" },
@@ -12,6 +14,11 @@ export const speechLanguages = [
 
 export type SpeechLanguage = (typeof speechLanguages)[number];
 export type SpeechLanguageCode = SpeechLanguage["code"];
+
+export function speechLanguageName(code: SpeechLanguageCode, locale: MessageLocale): string {
+  const names = new Intl.DisplayNames(locale, { type: "language" });
+  return names.of(code.split("-")[0]) ?? code;
+}
 
 export function getSpeechLanguage(code: SpeechLanguageCode): SpeechLanguage {
   const language = speechLanguages.find((item) => item.code === code);

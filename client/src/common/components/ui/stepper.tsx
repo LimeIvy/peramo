@@ -1,3 +1,4 @@
+import { useUiMessages } from "@/common/data/uiMessages";
 import { Check } from "lucide-react";
 import { motion, useReducedMotion } from "motion/react";
 import { cn } from "@/common/lib/utils";
@@ -27,6 +28,7 @@ export default function Stepper({
     throw new RangeError("descriptions must contain one entry per step");
   }
 
+  const labels = useUiMessages();
   const shouldReduceMotion = useReducedMotion();
   const isComplete = activeStep === steps;
   const transition = shouldReduceMotion
@@ -36,7 +38,7 @@ export default function Stepper({
   return (
     <motion.nav
       aria-hidden={isComplete}
-      aria-label="Progress"
+      aria-label={labels.progress}
       animate={{ opacity: isComplete ? 0 : 1 }}
       className={className}
       initial={false}
@@ -55,7 +57,7 @@ export default function Stepper({
           return (
             <li
               aria-current={isActive ? "step" : undefined}
-              aria-label={`ステップ ${index + 1}${isCompleted ? " 完了" : isActive ? " 進行中" : ""}`}
+              aria-label={[labels.step, index + 1, isCompleted ? labels.done : isActive ? labels.active : ""].join(" ").trim()}
               className="relative flex min-w-0 flex-1 flex-col items-center"
               key={index}
             >

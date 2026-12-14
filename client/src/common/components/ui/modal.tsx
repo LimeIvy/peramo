@@ -1,3 +1,4 @@
+import { useUiMessages } from "@/common/data/uiMessages";
 import { Modal, type ModalContainerProps } from "@heroui/react";
 import type { ReactNode } from "react";
 
@@ -12,8 +13,9 @@ type AppModalProps = {
 };
 
 export default function AppModal({
-  trigger, title, children, footer, size = "md", closeLabel = "閉じる", onOpenChange,
+  trigger, title, children, footer, size = "md", closeLabel, onOpenChange,
 }: AppModalProps) {
+  const labels = useUiMessages();
   return (
     <Modal onOpenChange={onOpenChange}>
       {trigger}
@@ -22,7 +24,7 @@ export default function AppModal({
           <Modal.Dialog className="rounded-button border border-button-border bg-button-surface text-button-text shadow-secondary">
             {({ close }) => (
               <>
-                <Modal.CloseTrigger aria-label={closeLabel} />
+                <Modal.CloseTrigger aria-label={closeLabel ?? labels.close} />
                 <Modal.Header>
                   <Modal.Heading className="pr-8 text-lg font-bold">{title}</Modal.Heading>
                 </Modal.Header>

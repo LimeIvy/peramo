@@ -1,3 +1,4 @@
+import { useUiMessages } from "@/common/data/uiMessages";
 import { Mic } from "lucide-react";
 import AudioDeviceSelect from "./AudioDeviceSelect";
 
@@ -16,6 +17,7 @@ type MicSelectProps = {
   label?: string;
 };
 
-export default function MicSelect({ label = "マイク", ...props }: MicSelectProps) {
-  return <AudioDeviceSelect {...props} label={label} placeholder={label === "Microphone" ? "Select microphone" : "マイクを選択"} icon={Mic} />;
+export default function MicSelect({ label, ...props }: MicSelectProps) {
+  const labels = useUiMessages();
+  return <AudioDeviceSelect {...props} label={label ?? labels.mic} placeholder={labels.selectMic} icon={Mic} />;
 }

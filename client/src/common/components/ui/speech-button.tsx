@@ -1,13 +1,7 @@
 import { LoaderCircle, Play, Square } from "lucide-react";
+import { useUiMessages } from "@/common/data/uiMessages";
 
 type SpeechStatus = "idle" | "queued" | "loading" | "playing";
-
-const speechLabels = {
-  idle: { name: "音声を再生", text: "" },
-  queued: { name: "再生待ちをキャンセル", text: "再生待ち" },
-  loading: { name: "音声生成をキャンセル", text: "生成中… キャンセル" },
-  playing: { name: "再生を停止", text: "停止" },
-};
 
 type SpeechButtonProps = {
   text: string;
@@ -18,6 +12,13 @@ type SpeechButtonProps = {
 };
 
 export function SpeechButton({ text, status, error, play, stop }: SpeechButtonProps) {
+  const labels = useUiMessages();
+  const speechLabels = {
+    idle: { name: labels.play, text: "" },
+    queued: { name: labels.cancelQueued, text: labels.queued },
+    loading: { name: labels.cancelGeneration, text: labels.generating },
+    playing: { name: labels.stopPlayback, text: labels.stop },
+  };
   return (
     <div>
       <button

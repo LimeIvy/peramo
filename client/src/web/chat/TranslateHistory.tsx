@@ -1,9 +1,13 @@
+import { uiMessages } from "@/common/data/uiMessages";
+import { useUiLocaleStore } from "@/common/stores/uiLocaleStore";
 import { useEffect, useRef } from "react";
 import { useTranslationStore } from "@/features/translation/translationStore";
 
 type Props = { errors?: (string | undefined)[]; interimText?: string };
 
 export function TranslateHistory({ errors = [], interimText = "" }: Props) {
+  const locale = useUiLocaleStore((state) => state.locale);
+  const labels = uiMessages[locale];
   const segments = useTranslationStore((state) => state.segments);
   const bottomRef = useRef<HTMLDivElement>(null);
 
@@ -16,7 +20,7 @@ export function TranslateHistory({ errors = [], interimText = "" }: Props) {
       <div className="flex min-h-full flex-col justify-end gap-4">
         {!segments.length && !interimText && (
           <p className="my-auto text-center text-sm text-muted-foreground">
-            翻訳結果がここに表示されます
+            {labels.empty}
           </p>
         )}
         {segments.map((segment, index) => (
@@ -34,14 +38,14 @@ export function TranslateHistory({ errors = [], interimText = "" }: Props) {
                       : "text-slate-500"
                 }`}
               >
-                {segment.translation || errors[index] || "翻訳中…"}
+                {segment.translation || errors[index] || labels.translating}
               </p>
             </div>
             <time
               dateTime={new Date(segment.createdAt).toISOString()}
               className="mt-1 block text-right text-[10px] text-muted-foreground"
             >
-              {new Date(segment.createdAt).toLocaleTimeString("ja-JP", {
+              {new Date(segment.createdAt).toLocaleTimeString(locale, {
                 hour: "2-digit",
                 minute: "2-digit",
               })}

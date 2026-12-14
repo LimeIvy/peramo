@@ -1,3 +1,5 @@
+import { uiMessages } from "@/common/data/uiMessages";
+import { useUiLocaleStore } from "@/common/stores/uiLocaleStore";
 import { invoke, isTauri } from "@tauri-apps/api/core";
 import { create } from "zustand";
 import { useWhisperModelSelection } from "@/features/stt/whisperModelStore";
@@ -28,7 +30,7 @@ export async function prepareTranslation() {
       }
       await new Promise<void>((resolve) => setTimeout(resolve, 500));
     } while (Date.now() < deadline);
-    throw new Error("翻訳サーバーに接続できませんでした。");
+    throw new Error(uiMessages[useUiLocaleStore.getState().locale].connectionFailed);
   } catch (error) {
     useLocalStartup.setState({ translation: { status: "error", message: error instanceof Error ? error.message : String(error) } });
   }
