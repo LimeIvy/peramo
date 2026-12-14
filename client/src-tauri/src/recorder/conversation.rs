@@ -82,7 +82,7 @@ pub(crate) fn start_recording(
     Ok(())
 }
 
-fn vad_model_path(app: &AppHandle) -> Result<PathBuf, String> {
+pub(super) fn vad_model_path(app: &AppHandle) -> Result<PathBuf, String> {
     if let Ok(path) = app.path().resolve(MODEL_RESOURCE, BaseDirectory::Resource)
         && path.is_file()
     {

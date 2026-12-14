@@ -1,11 +1,13 @@
 import { invoke, isTauri } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { create } from "zustand";
+import { prepareWhisper, useLocalStartup } from "@/app/localStartup";
 
-const SETUP_KEY = "peramo-initial-models-v1";
+const SETUP_KEY = "peramo-initial-models-v2";
+const completedV1 = typeof localStorage !== "undefined" && localStorage.getItem("peramo-initial-models-v1") === "done";
 const TRANSLATION_MODEL = "plamo-0.8b";
 
-export const setupModels = ["translation", "zonos"] as const;
+export const setupModels = ["translation", "whisper", "zonos"] as const;
 export type SetupModel = (typeof setupModels)[number];
 
 type DownloadProgress = { modelId: string; downloadedBytes: number; totalBytes: number | null };
@@ -19,7 +21,11 @@ export type SetupModels = Record<SetupModel, SetupStatus>;
 
 export const useInitialSetup = create<{ completed: boolean; models: SetupModels }>(() => ({
   completed: typeof localStorage !== "undefined" && localStorage.getItem(SETUP_KEY) === "done",
-  models: { translation: { status: "waiting" }, zonos: { status: "waiting" } },
+  models: {
+    translation: { status: completedV1 ? "ready" : "waiting" },
+    whisper: { status: "waiting" },
+    zonos: { status: completedV1 ? "ready" : "waiting" },
+  },
 }));
 
 export function needsInitialSetup(completed: boolean) {
@@ -42,7 +48,7 @@ export async function installInitialModel(model: SetupModel) {
     unlisten = await listen<DownloadProgress>("model-download-progress", ({ payload }) => {
       const matches = model === "translation"
         ? payload.modelId === TRANSLATION_MODEL
-        : payload.modelId.startsWith("zonos3-");
+        : payload.modelId.startsWith(model === "whisper" ? "whisper-" : "zonos3-");
       if (!matches) return;
 
       const percent = payload.totalBytes ? Math.floor(payload.downloadedBytes / payload.totalBytes * 100) : -1;
@@ -53,7 +59,15 @@ export async function installInitialModel(model: SetupModel) {
     });
 
     if (model === "translation") await invoke("download_model", { modelId: TRANSLATION_MODEL });
-    else await invoke("install_zonos");
+    else if (model === "whisper") {
+      await prepareWhisper();
+      const { whisper } = useLocalStartup.getState();
+      if (whisper.status === "error") throw new Error(whisper.message);
+      if (whisper.status !== "ready") {
+        setModelStatus(model, { status: "error", message: "" });
+        return;
+      }
+    } else await invoke("install_zonos");
     setModelStatus(model, { status: "ready" });
   } catch (error) {
     setModelStatus(model, { status: "error", message: error instanceof Error ? error.message : String(error) });

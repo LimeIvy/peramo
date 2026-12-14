@@ -264,7 +264,11 @@ async fn download_whisper_model(app: &AppHandle, model: &WhisperModel) -> Result
     tokio::fs::create_dir_all(&dir)
         .await
         .map_err(|e| e.to_string())?;
-    let client = reqwest::Client::builder().build().map_err(|e| e.to_string())?;
+    let client = reqwest::Client::builder()
+        .connect_timeout(std::time::Duration::from_secs(20))
+        .read_timeout(std::time::Duration::from_secs(60))
+        .build()
+        .map_err(|e| e.to_string())?;
     let url = format!(
         "https://huggingface.co/{WHISPER_REPO}/resolve/{WHISPER_REVISION}/{}",
         model.file_name
@@ -277,17 +281,28 @@ async fn download_whisper_model(app: &AppHandle, model: &WhisperModel) -> Result
         |downloaded, total| report_download_progress(app, model.id, downloaded, total),
     )
     .await
+    .map_err(|error| format!("{}のダウンロードに失敗しました。通信環境と空き容量を確認してください。{error}", model.name))
 }
 
-pub(crate) async fn prepare_whisper_model(app: &AppHandle, model_id: Option<&str>) -> Result<(String, PathBuf), String> {
-    let dir = model_dir(app, "whisper")?;
-    let model = match model_id {
+fn resolve_whisper_model(dir: &Path, model_id: Option<&str>) -> Result<&'static WhisperModel, String> {
+    Ok(match model_id {
         Some(id) => WHISPER_MODELS.iter().find(|model| model.id == id)
             .ok_or("選択されたWhisperモデルに対応していません。")?,
         None => WHISPER_MODELS.iter()
             .find(|model| is_whisper_model_installed(&dir.join(model.file_name), model))
             .unwrap_or(&WHISPER_MODELS[0]),
-    };
+    })
+}
+
+pub(crate) fn recording_model_path(app: &AppHandle, model_id: Option<String>) -> Result<PathBuf, String> {
+    let dir = model_dir(app, "whisper")?;
+    let model = resolve_whisper_model(&dir, model_id.as_deref())?;
+    installed_whisper_model_path(&dir, model.id)
+}
+
+pub(crate) async fn prepare_whisper_model(app: &AppHandle, model_id: Option<&str>) -> Result<(String, PathBuf), String> {
+    let dir = model_dir(app, "whisper")?;
+    let model = resolve_whisper_model(&dir, model_id)?;
     download_whisper_model(app, model).await?;
     Ok((model.id.to_owned(), installed_whisper_model_path(&dir, model.id)?))
 }
@@ -418,6 +433,20 @@ mod tests {
         path::Path,
         time::{SystemTime, UNIX_EPOCH},
     };
+
+    #[test]
+    fn fresh_install_and_recording_share_the_same_model_selection() {
+        let dir = std::env::temp_dir().join(format!("peramo-selection-{}", std::process::id()));
+        std::fs::create_dir(&dir).unwrap();
+        assert_eq!(super::resolve_whisper_model(&dir, None).unwrap().id, "whisper-small");
+        let medium = &WHISPER_MODELS[1];
+        let path = dir.join(medium.file_name);
+        std::fs::File::create(&path).unwrap().set_len(medium.verification.size_bytes).unwrap();
+        assert_eq!(super::resolve_whisper_model(&dir, None).unwrap().id, medium.id);
+        assert_eq!(super::resolve_whisper_model(&dir, Some("whisper-small")).unwrap().id, "whisper-small");
+        std::fs::remove_file(path).unwrap();
+        std::fs::remove_dir(dir).unwrap();
+    }
 
     #[test]
     fn whisper_model_info_includes_size_before_download() {

@@ -8,8 +8,9 @@ import { setupModels, type SetupModel, type SetupModels } from "./initialSetup";
 const text = {
   ja: {
     title: "初期セットアップ",
-    description: "翻訳とローカル読み上げに使うモデルを準備します。",
+    description: "翻訳、文字おこし、ローカル読み上げに使うモデルを準備します。",
     translation: "翻訳モデル",
+    whisper: "文字おこし",
     zonos: "ローカル読み上げ",
     installing: "インストール中…",
     waiting: "準備中…",
@@ -25,8 +26,9 @@ const text = {
   },
   en: {
     title: "Initial setup",
-    description: "Prepare the models for translation and local speech.",
+    description: "Prepare the models for translation, transcription and local speech.",
     translation: "Translation model",
+    whisper: "Transcription",
     zonos: "Local speech",
     installing: "Installing…",
     waiting: "Preparing…",
@@ -42,7 +44,7 @@ const text = {
   },
 };
 
-const modelNames = { translation: "PLaMo 3 Translate 0.8B", zonos: "ZONOS3-Mini" };
+const modelNames = { translation: "PLaMo 3 Translate 0.8B", whisper: "Whisper", zonos: "ZONOS3-Mini" };
 
 type SetupScreenProps = {
   locale: UiLocale;

@@ -1,4 +1,5 @@
 use crate::model_manager;
+use crate::model_manager::recording_model_path;
 use cpal::{
     traits::{DeviceTrait, HostTrait, StreamTrait},
     SampleFormat,
@@ -53,13 +54,18 @@ enum WhisperBackend {
 pub async fn warm_up_whisper(app: tauri::AppHandle, model_id: Option<String>) -> Result<String, String> {
     let request = WHISPER_WARMUP_REQUEST.fetch_add(1, Ordering::Relaxed) + 1;
     let (id, path) = model_manager::prepare_whisper_model(&app, model_id.as_deref()).await?;
-    tauri::async_runtime::spawn_blocking(move || {
+    conversation::vad_model_path(&app)?;
+    let loading = tauri::async_runtime::spawn_blocking(move || {
         let mut model = WHISPER_MODEL.lock().map_err(|error| error.to_string())?;
         if WHISPER_WARMUP_REQUEST.load(Ordering::Relaxed) == request {
             get_whisper_model(&mut model, &path)?;
         }
         Ok(id)
-    }).await.map_err(|error| error.to_string())?
+    });
+    tokio::time::timeout(std::time::Duration::from_secs(120), loading)
+        .await
+        .map_err(|_| "Whisperのモデル読み込みが120秒以内に完了しませんでした。アプリを再起動してください。".to_string())?
+        .map_err(|error| error.to_string())?
 }
 
 fn should_use_whisper_gpu() -> bool {
@@ -163,26 +169,6 @@ pub struct AudioInputDevice {
     id: String,
     name: String,
     is_default: bool,
-}
-
-fn recording_model_path(app: &tauri::AppHandle, model_id: Option<String>) -> Result<PathBuf, String> {
-    let path = match model_id {
-        Some(id) => {
-            let dir = model_manager::model_dir(app, "whisper")?;
-            model_manager::installed_whisper_model_path(&dir, &id)?
-        }
-        None => {
-            let path = Path::new(env!("CARGO_MANIFEST_DIR"))
-                .join("models")
-                .join("ggml-base.bin");
-            if !path.is_file() {
-                return Err("設定でWhisperモデルをダウンロードし、選択してください。".into());
-            }
-            path
-        }
-    };
-
-    Ok(path)
 }
 
 fn start_capture(

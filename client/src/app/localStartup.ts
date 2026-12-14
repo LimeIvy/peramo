@@ -65,6 +65,6 @@ export function initializeLocalRuntime() {
   });
 
   void prepareTranslation();
-  void prepareWhisper();
+  if (useLocalStartup.getState().whisper.status !== "ready") void prepareWhisper();
   void applyZonosProvider(useTtsStore.getState().provider);
 }
