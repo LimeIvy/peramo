@@ -3,15 +3,6 @@ import { bytesToBase64 } from "@/common/lib/base64";
 
 const SPEAKER_CFG_SCALE = 1.0;
 const GENERATION_TEMPERATURE = 0.75;
-export const ZONOS_SAMPLE_RATE = 44_100;
-// The current ZONOS3-Mini model has 10 codebooks. Wait for complete frames.
-const ZONOS_CODEBOOKS = 10;
-
-export function isShortZonosUtterance(text: string): boolean {
-  const characters = text.match(/[\p{L}\p{N}]/gu) ?? [];
-  const usesEastAsianScript = /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}]/u.test(text);
-  return characters.length > 0 && characters.length <= (usesEastAsianScript ? 10 : 20);
-}
 
 export type ZonosSpeaker = {
   baseUrl: string;
@@ -106,18 +97,18 @@ export async function extractZonosEmbedding(
   return data.embedding;
 }
 
-function requestZonosAudio(
+export async function generateZonosSpeech(
   speaker: ZonosSpeaker,
   text: string,
   language: SpeechLanguageCode,
-  stream: boolean,
   signal?: AbortSignal,
-) {
+): Promise<Blob> {
+  signal?.throwIfAborted();
   const trimmedText = text.trim();
   if (!trimmedText) throw new Error("読み上げる文章がありません。");
   const zonosLanguage = getSpeechLanguage(language).zonos;
 
-  return requestZonos(
+  const response = await requestZonos(
     speaker.baseUrl,
     "/v2/generate",
     speaker.sessionId,
@@ -128,92 +119,15 @@ function requestZonosAudio(
       speaker_embedding_id: speaker.speakerId,
       speaker_cfg_scale: SPEAKER_CFG_SCALE,
       temperature: GENERATION_TEMPERATURE,
-      ...(stream
-        ? { stream: true, format: "pcm", stream_decode: "prefix", stream_codebooks: ZONOS_CODEBOOKS }
-        : { stream: false, format: "wav" }),
+      short_text: "off",
+      stream: false,
+      format: "wav",
     },
     signal,
   );
-}
-
-export async function generateZonosSpeech(
-  speaker: ZonosSpeaker,
-  text: string,
-  language: SpeechLanguageCode,
-  signal?: AbortSignal,
-): Promise<Blob> {
-  const short = isShortZonosUtterance(text);
-  for (let attempt = 0; attempt < (short ? 2 : 1); attempt++) {
-    signal?.throwIfAborted();
-    const response = await requestZonosAudio(speaker, text, language, false, signal);
-    const audio = await response.blob();
-
-    if (audio.type !== "audio/wav" || audio.size <= 44) {
-      throw new Error("ZONOS3からWAV音声を取得できませんでした。");
-    }
-    if (!short) return audio;
-
-    // ZONOS3 returns a WAV with a fixed 44-byte header.
-    const header = new DataView(await audio.slice(0, 44).arrayBuffer());
-    const dataBytes = header.getUint32(40, true);
-    const byteRate = header.getUint32(28, true);
-    const seconds = dataBytes / byteRate;
-    if (dataBytes === audio.size - 44 && seconds >= 0.2 && seconds <= 4) return audio;
+  const audio = await response.blob();
+  if (audio.type !== "audio/wav" || audio.size <= 44) {
+    throw new Error("ZONOS3からWAV音声を取得できませんでした。");
   }
-  throw new Error("短い文章の音声を正常に生成できませんでした。もう一度お試しください。");
-}
-
-export async function* streamZonosSpeech(
-  speaker: ZonosSpeaker,
-  text: string,
-  language: SpeechLanguageCode,
-  signal?: AbortSignal,
-): AsyncGenerator<Float32Array<ArrayBuffer>> {
-  const response = await requestZonosAudio(speaker, text, language, true, signal);
-  const contentType = response.headers.get("content-type")?.split(";")[0];
-  const rate = response.headers.get("x-audio-sample-rate");
-  const channels = response.headers.get("x-audio-channels");
-  const format = response.headers.get("x-audio-format");
-  if (!response.body || contentType !== "audio/pcm" ||
-      (rate !== null && Number(rate) !== ZONOS_SAMPLE_RATE) ||
-      (channels !== null && channels !== "1") ||
-      (format !== null && format !== "float32")) {
-    await response.body?.cancel().catch(() => {});
-    throw new Error("ZONOS3から対応するPCM音声を取得できませんでした。");
-  }
-
-  const reader = response.body.getReader();
-  let remainder = new Uint8Array(0);
-  let finished = false;
-  try {
-    while (true) {
-      signal?.throwIfAborted();
-      const { value, done } = await reader.read();
-      if (done) {
-        finished = true;
-        if (remainder.length) throw new Error("ZONOS3のPCM音声が不完全です。");
-        return;
-      }
-      let bytes = value;
-      if (remainder.length) {
-        bytes = new Uint8Array(remainder.length + value.length);
-        bytes.set(remainder);
-        bytes.set(value, remainder.length);
-      }
-
-      const sampleCount = Math.floor(bytes.length / Float32Array.BYTES_PER_ELEMENT);
-      remainder = bytes.slice(sampleCount * Float32Array.BYTES_PER_ELEMENT);
-      if (!sampleCount) continue;
-
-      const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
-      const samples = new Float32Array(sampleCount);
-      for (let index = 0; index < sampleCount; index++) {
-        samples[index] = view.getFloat32(index * Float32Array.BYTES_PER_ELEMENT, true);
-      }
-      yield samples;
-    }
-  } finally {
-    if (!finished) await reader.cancel().catch(() => {});
-    reader.releaseLock();
-  }
+  return audio;
 }

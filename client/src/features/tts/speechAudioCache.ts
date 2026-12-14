@@ -1,4 +1,4 @@
-export type SpeechAudio = Blob | Float32Array<ArrayBuffer>[];
+export type SpeechAudio = Blob;
 
 const CACHE_BYTES = 16 * 1024 * 1024;
 const CACHE_ENTRIES = 64;
@@ -24,9 +24,7 @@ export class SpeechAudioCache {
 
   set(key: string, audio: SpeechAudio) {
     this.remove(key);
-    const bytes = audio instanceof Blob
-      ? audio.size
-      : audio.reduce((size, chunk) => size + chunk.byteLength, 0);
+    const bytes = audio.size;
     if (bytes > this.byteLimit || this.entryLimit === 0) return;
 
     this.entries.set(key, { audio, bytes });
