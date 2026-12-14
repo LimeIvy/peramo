@@ -1,3 +1,5 @@
+import { useUiLocaleStore } from "@/common/stores/uiLocaleStore";
+import { translationMessages } from "./translationMessages";
 import { useEffect, useRef } from "react";
 import type { SpeechLanguageCode } from "@/common/data/speechLanguages";
 import { TranslationBubble } from "./TranslationBubble";
@@ -14,6 +16,8 @@ type Props = {
 const translating = new Map<number, Pick<Props, "sourceLanguage" | "targetLanguage">>();
 
 export function Translation({ sourceLanguage, targetLanguage, interimText }: Props) {
+  const locale = useUiLocaleStore((state) => state.locale);
+  const labels = translationMessages[locale];
   const segments = useTranslationStore((state) => state.segments);
   const setTranslation = useTranslationStore((state) => state.setTranslation);
   const setTranslationFailed = useTranslationStore((state) => state.setTranslationFailed);
@@ -40,8 +44,9 @@ export function Translation({ sourceLanguage, targetLanguage, interimText }: Pro
       void (async () => {
         try {
           const result = await mutateAsync({ text, ...request });
-          if (!result) throw new Error("翻訳結果が空です。");
-          if (translating.get(id) === request) setTranslation(id, result, request.targetLanguage);
+          if (translating.get(id) !== request) return;
+          if (result) setTranslation(id, result, request.targetLanguage);
+          else setTranslationFailed(id);
         } catch {
           if (translating.get(id) === request) setTranslationFailed(id);
         } finally {
@@ -54,7 +59,7 @@ export function Translation({ sourceLanguage, targetLanguage, interimText }: Pro
   return (
     <div ref={scrollRef} className="mx-auto flex min-h-0 w-100 max-w-full flex-1 flex-col-reverse overflow-y-auto scrollbar-thin rounded-2xl p-4">
       <div className="flex min-h-full shrink-0 flex-col justify-end gap-4">
-        {!segments.length && !interimText && <p className="my-auto text-center text-sm text-muted-foreground">翻訳結果がここに表示されます</p>}
+        {!segments.length && !interimText && <p className="my-auto text-center text-sm text-muted-foreground">{labels.placeholder}</p>}
         {segments.map((segment) => (
           <TranslationBubble key={segment.id} segment={segment} languageCode={sourceLanguage} />
         ))}

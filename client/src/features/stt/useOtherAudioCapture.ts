@@ -5,6 +5,8 @@ import { useTranslationStore } from "@/features/translation/translationStore";
 import { getMonitorOutput } from "@/features/tts/speechOutputs";
 import { useWhisperModelSelection } from "./whisperModelStore";
 import { useConversationAudioSettings } from "./conversationAudioSettings";
+import { useUiLocaleStore } from "@/common/stores/uiLocaleStore";
+import { sttMessages } from "./sttMessages";
 
 type OutputTranscript = { text: string; overflow: boolean };
 
@@ -22,7 +24,8 @@ export function useOtherAudioCapture(sourceLanguage: SpeechLanguageCode, targetL
   const device = getMonitorOutput();
   const modelId = useWhisperModelSelection((state) => state.selectedModelId);
   const thresholdDb = useConversationAudioSettings((state) => state.outputThresholdDb);
-  const [notice, setNotice] = useState<string | null>(null);
+  const locale = useUiLocaleStore((state) => state.locale);
+  const [issue, setIssue] = useState<{ key: "overflow" | "deviceMissing" | "captureFailed"; detail?: string } | null>(null);
   const [deviceRevision, setDeviceRevision] = useState(0);
 
   useEffect(() => {
@@ -49,10 +52,10 @@ export function useOtherAudioCapture(sourceLanguage: SpeechLanguageCode, targetL
         if (result?.text.trim()) {
           useTranslationStore.getState().addSegment(result.text, "other", { sourceLanguage, targetLanguage });
         }
-        if (result?.overflow) setNotice("文字起こしが追いつかず、一部の相手音声を取り込めませんでした。");
+        if (result?.overflow) setIssue({ key: "overflow" });
         timer = setTimeout(() => void poll(), 250);
       } catch (error) {
-        if (active) setNotice(String(error));
+        if (active) setIssue({ key: "captureFailed", detail: String(error) });
         void stop();
       }
     }
@@ -63,16 +66,19 @@ export function useOtherAudioCapture(sourceLanguage: SpeechLanguageCode, targetL
         if (device !== "default") {
           const devices = await navigator.mediaDevices.enumerateDevices();
           label = devices.find((item) => item.kind === "audiooutput" && item.deviceId === device)?.label ?? null;
-          if (!label) throw new Error("相手の音声を取り込むデバイスが見つかりません。設定のデバイス一覧を確認してください。");
+          if (!label) {
+            if (active) setIssue({ key: "deviceMissing" });
+            return;
+          }
         }
         await queueCaptureChange(async () => {
           if (active) await invoke("start_output_capture", { sessionId, label, modelId, thresholdDb });
         });
         if (!active) return;
-        setNotice(null);
+        setIssue(null);
         void poll();
       } catch (error) {
-        if (active) setNotice(String(error));
+        if (active) setIssue({ key: "captureFailed", detail: String(error) });
       }
     }
 
@@ -84,5 +90,6 @@ export function useOtherAudioCapture(sourceLanguage: SpeechLanguageCode, targetL
     };
   }, [device, deviceRevision, enabled, modelId, sourceLanguage, targetLanguage, thresholdDb]);
 
+  const notice = issue && [sttMessages[locale][issue.key], issue.detail].filter(Boolean).join(" ");
   return { enabled, notice };
 }

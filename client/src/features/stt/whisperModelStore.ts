@@ -8,7 +8,7 @@ type WhisperModelStore = {
   models: WhisperModel[];
   progress: WhisperDownloadProgress | null;
   isLoading: boolean;
-  error: string | null;
+  error: { detail: string; modelName?: string } | null;
   loadModels: () => Promise<void>;
   downloadModel: (id: string) => Promise<void>;
   selectModel: (id: string) => void;
@@ -46,7 +46,7 @@ export const useWhisperModelStore = create<WhisperModelStore>((set, get) => ({
       const models = await invoke<WhisperModel[]>("list_whisper_models");
       set({ models });
     } catch (error) {
-      set({ error: `Whisperのモデル一覧を取得できませんでした。 ${String(error)}` });
+      set({ error: { detail: String(error) } });
     } finally {
       set({ isLoading: false });
     }
@@ -68,7 +68,7 @@ export const useWhisperModelStore = create<WhisperModelStore>((set, get) => ({
       await invoke("download_model", { modelId: id });
       await get().loadModels();
     } catch (error) {
-      set({ error: `${model.name}のダウンロードに失敗しました。 ${String(error)}` });
+      set({ error: { detail: String(error), modelName: model.name } });
     } finally {
       set({ progress: null });
       unlisten?.();

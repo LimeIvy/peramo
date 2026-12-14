@@ -2,8 +2,25 @@ import { Button, TextArea } from "@heroui/react";
 import { SendHorizontal } from "lucide-react";
 import { useRef, useState, type FormEvent } from "react";
 import type { SpeechLanguageCode } from "@/common/data/speechLanguages";
+import { defineMessages, useUiLocaleStore } from "@/common/stores/uiLocaleStore";
 import Mic from "@/features/stt/Mic";
 import { useTranslationStore } from "@/features/translation/translationStore";
+
+const labels = defineMessages({
+  input: ["翻訳する文章", "Text to translate", "待翻译文本", "번역할 글", "Zu übersetzender Text", "Texto para traducir", "Texte à traduire", "Testo da tradurre", "Текст для перевода"],
+  placeholder: [
+    "翻訳する文章を入力",
+    "Enter text to translate",
+    "输入要翻译的文本",
+    "번역할 내용을 입력하세요",
+    "Text zum Übersetzen eingeben",
+    "Escribe el texto que quieres traducir",
+    "Saisissez le texte à traduire",
+    "Inserisci il testo da tradurre",
+    "Введите текст для перевода",
+  ],
+  translate: ["翻訳", "Translate", "翻译", "번역", "Übersetzen", "Traducir", "Traduire", "Traduci", "Перевести"],
+});
 
 type ConversationComposerProps = {
   sourceLanguage: SpeechLanguageCode;
@@ -11,6 +28,7 @@ type ConversationComposerProps = {
 };
 
 export default function ConversationComposer({ sourceLanguage, targetLanguage }: ConversationComposerProps) {
+  const t = labels[useUiLocaleStore((state) => state.locale)];
   const [draft, setDraft] = useState("");
   const inputRef = useRef<HTMLTextAreaElement>(null);
   const addSegment = useTranslationStore((state) => state.addSegment);
@@ -29,9 +47,9 @@ export default function ConversationComposer({ sourceLanguage, targetLanguage }:
       <label className="flex min-h-14 min-w-0 flex-1 cursor-text items-center rounded-button border border-button-border bg-button-muted px-3 py-4 focus-within:ring-2 focus-within:ring-primary-shadow">
         <TextArea
           ref={inputRef}
-          aria-label="翻訳する文章"
+          aria-label={t.input}
           aria-keyshortcuts="Control+Enter Meta+Enter"
-          placeholder="翻訳する文章を入力"
+          placeholder={t.placeholder}
           variant="secondary"
           rows={1}
           value={draft}
@@ -47,7 +65,7 @@ export default function ConversationComposer({ sourceLanguage, targetLanguage }:
       </label>
       <Button
         type="submit"
-        aria-label="翻訳"
+        aria-label={t.translate}
         isIconOnly
         variant="secondary"
         isDisabled={!text}

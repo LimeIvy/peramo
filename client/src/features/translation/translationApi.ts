@@ -1,3 +1,5 @@
+import { useUiLocaleStore } from "@/common/stores/uiLocaleStore";
+import { translationMessages } from "./translationMessages";
 import { invoke, isTauri } from "@tauri-apps/api/core";
 import { getSpeechLanguage, type SpeechLanguageCode } from "@/common/data/speechLanguages";
 
@@ -37,6 +39,6 @@ export async function translateText({ text, targetLanguage }: TranslateInput) {
   });
 
   const data = (await response.json()) as TranslationResponse;
-  if (!response.ok) throw new Error(data.error?.message ?? "翻訳に失敗しました");
+  if (!response.ok) throw new Error(data.error?.message ?? translationMessages[useUiLocaleStore.getState().locale].failed);
   return data.choices?.[0]?.message?.content?.trim() ?? "";
 }

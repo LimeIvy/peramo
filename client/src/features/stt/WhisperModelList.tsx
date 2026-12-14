@@ -2,6 +2,8 @@ import { Label, ProgressBar, Spinner } from "@heroui/react";
 import { Check, Download } from "lucide-react";
 import AppButton from "@/common/components/ui/button";
 import { cn } from "@/common/lib/utils";
+import { useUiLocaleStore } from "@/common/stores/uiLocaleStore";
+import { sttMessages } from "./sttMessages";
 
 export type WhisperModel = {
   id: string;
@@ -27,9 +29,7 @@ type WhisperModelListProps = {
   onReload: () => void;
 };
 
-const formatNumber = new Intl.NumberFormat("ja-JP", { maximumFractionDigits: 2 });
-
-function formatSize(bytes: number) {
+function formatSize(bytes: number, formatNumber: Intl.NumberFormat) {
   if (bytes >= 1_000_000_000) return `${formatNumber.format(bytes / 1_000_000_000)} GB`;
   if (bytes >= 1_000_000) return `${Math.round(bytes / 1_000_000)} MB`;
   if (bytes >= 1_000) return `${Math.round(bytes / 1_000)} KB`;
@@ -46,18 +46,21 @@ export default function WhisperModelList({
   onSelect,
   onReload,
 }: WhisperModelListProps) {
+  const locale = useUiLocaleStore((state) => state.locale);
+  const labels = sttMessages[locale];
+  const formatNumber = new Intl.NumberFormat(locale, { maximumFractionDigits: 2 });
   return (
-    <section aria-label="Whisperモデル" className="max-w-2xl space-y-4 p-4 text-button-text">
-      <h2 className="text-xl font-black tracking-tight">Whisperモデル</h2>
+    <section aria-label={labels.models} className="max-w-2xl space-y-4 p-4 text-button-text">
+      <h2 className="text-xl font-black tracking-tight">{labels.models}</h2>
 
       {error && (
         <p role="alert" className="rounded-button border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700 wrap-anywhere">
           {error}
         </p>
       )}
-      {isLoading && <p role="status" className="text-sm text-slate-600">モデル一覧を読み込み中…</p>}
+      {isLoading && <p role="status" className="text-sm text-slate-600">{labels.loading}</p>}
       {!isLoading && models.length === 0 && (
-        <AppButton variant="secondary" onPress={onReload}>一覧を再取得</AppButton>
+        <AppButton variant="secondary" onPress={onReload}>{labels.reload}</AppButton>
       )}
 
       {models.length > 0 && (
@@ -94,20 +97,20 @@ export default function WhisperModelList({
                     <div className="min-w-0 space-y-1">
                       <h3 className="font-bold leading-snug wrap-break-word">{model.name}</h3>
                       {!model.downloaded && model.sizeBytes !== null && (
-                        <p className="text-[13px] font-medium leading-5 tabular-nums">約 {formatSize(model.sizeBytes)}</p>
+                        <p className="text-[13px] font-medium leading-5 tabular-nums">{labels.approximate} {formatSize(model.sizeBytes, formatNumber)}</p>
                       )}
                     </div>
                   </div>
 
                   {(!transfer || isVerifying) && (
                     <div
-                      className="ml-auto flex w-36 shrink-0 items-center justify-center"
-                      title={!model.downloaded && !transfer ? "ダウンロード" : undefined}
+                      className="ml-auto flex min-w-36 shrink-0 items-center justify-center"
+                      title={!model.downloaded && !transfer ? labels.download : undefined}
                     >
                       {isVerifying ? (
                         <p role="status" className="flex items-center gap-1.5 whitespace-nowrap text-[13px] font-semibold">
                           <Spinner aria-hidden="true" size="sm" color="current" className="text-primary-shadow" />
-                          ファイルを検証中…
+                          {labels.verify}
                         </p>
                       ) : model.downloaded ? (
                         <AppButton
@@ -116,18 +119,18 @@ export default function WhisperModelList({
                             "min-w-36",
                             isSelected && "border-slate-200 bg-slate-100 disabled:opacity-100",
                           )}
-                          aria-label={isSelected ? `${model.name} は選択中` : `${model.name} を選択`}
+                          aria-label={`${isSelected ? labels.selected : labels.select} · ${model.name}`}
                           isDisabled={isSelected}
                           onPress={() => onSelect(model.id)}
                         >
-                          {isSelected ? "選択中" : "選択"}
+                          {isSelected ? labels.selected : labels.select}
                         </AppButton>
                       ) : (
                         <AppButton
                           variant={progress ? "secondary" : "primary"}
                           isIconOnly
                           className="size-12 min-w-12 p-0"
-                          aria-label={`${model.name} をダウンロード`}
+                          aria-label={`${labels.download} · ${model.name}`}
                           isDisabled={Boolean(progress)}
                           onPress={() => onDownload(model.id)}
                         >
@@ -146,7 +149,7 @@ export default function WhisperModelList({
                     className="gap-x-3 gap-y-2.5 rounded-button border border-slate-200 bg-button-muted px-3.5 py-3 sm:px-4"
                   >
                     <Label className="text-sm font-semibold text-button-text">
-                      ダウンロード中…
+                      {labels.downloading}
                     </Label>
                     {percent !== undefined && (
                       <ProgressBar.Output className="text-sm font-bold tabular-nums text-button-text" />

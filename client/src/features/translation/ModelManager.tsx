@@ -1,3 +1,5 @@
+import { useUiLocaleStore } from "@/common/stores/uiLocaleStore";
+import { translationMessages } from "./translationMessages";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
@@ -21,29 +23,24 @@ const HEALTH_INTERVAL = 3000;
 const HEALTH_TIMEOUT = 60000;
 const HEALTH_RETRY_INTERVAL = 1000;
 
-const statusConfig: Record<ServerStatus, { color: string; label: string }> = {
-  stopped: {
-    color: "bg-zinc-500",
-    label: "停止中",
-  },
-  starting: {
-    color: "bg-yellow-400 animate-pulse",
-    label: "起動中...",
-  },
-  ready: {
-    color: "bg-green-500 shadow-[0_0_8px_#22c55e]",
-    label: "準備完了",
-  },
-  error: {
-    color: "bg-red-500",
-    label: "エラー",
-  },
+const statusColors: Record<ServerStatus, string> = {
+  stopped: "bg-zinc-500",
+  starting: "bg-yellow-400 animate-pulse",
+  ready: "bg-green-500 shadow-[0_0_8px_#22c55e]",
+  error: "bg-red-500",
+};
+
+type ServerMessage = {
+  key: "starting" | "timedOut" | "startFailed" | "stopFailed" | "initFailed" | "disconnected" | "error";
+  detail?: string;
 };
 
 const sleep = (ms: number) =>
   new Promise<void>((resolve) => setTimeout(resolve, ms));
 
 export default function ModelManager() {
+  const locale = useUiLocaleStore((state) => state.locale);
+  const labels = translationMessages[locale];
   const [models, setModels] = useState<ModelInfo[]>([]);
   const [progress, setProgress] = useState<{
     modelId: string;
@@ -51,7 +48,7 @@ export default function ModelManager() {
   } | null>(null);
 
   const [busy, setBusy] = useState(false);
-  const [message, setMessage] = useState("");
+  const [message, setMessage] = useState<ServerMessage | null>(null);
   const [serverStatus, setServerStatus] = useState<ServerStatus>("stopped");
   const [activeModelId, setActiveModelId] = useState<string | null>(null);
 
@@ -107,7 +104,7 @@ export default function ModelManager() {
       if (mountedRef.current) {
         setBusy(true);
         setServerStatus("starting");
-        setMessage(`${modelName} を起動しています...`);
+        setMessage({ key: "starting", detail: modelName });
       }
 
       try {
@@ -122,19 +119,17 @@ export default function ModelManager() {
         if (ready) {
           setServerStatus("ready");
           setActiveModelId(modelId);
-          setMessage("");
+          setMessage(null);
         } else {
           setServerStatus("error");
           setActiveModelId(null);
-          setMessage(
-            "サーバーの準備が完了しませんでした。ログを確認してください。",
-          );
+          setMessage({ key: "timedOut" });
         }
       } catch (error) {
         if (mountedRef.current && generationRef.current === generation) {
           setServerStatus("error");
           setActiveModelId(null);
-          setMessage(`起動失敗: ${String(error)}`);
+          setMessage({ key: "startFailed", detail: String(error) });
         }
       } finally {
         operationRef.current = false;
@@ -154,7 +149,7 @@ export default function ModelManager() {
     ++generationRef.current;
 
     setBusy(true);
-    setMessage("");
+    setMessage(null);
 
     try {
       await invoke("stop_server");
@@ -166,7 +161,7 @@ export default function ModelManager() {
     } catch (error) {
       if (mountedRef.current) {
         setServerStatus("error");
-        setMessage(`停止失敗: ${String(error)}`);
+        setMessage({ key: "stopFailed", detail: String(error) });
       }
     } finally {
       operationRef.current = false;
@@ -183,14 +178,14 @@ export default function ModelManager() {
 
       operationRef.current = true;
       setBusy(true);
-      setMessage("");
+      setMessage(null);
 
       try {
         await action();
         await refresh();
       } catch (error) {
         if (mountedRef.current) {
-          setMessage(String(error));
+          setMessage({ key: "error", detail: String(error) });
         }
       } finally {
         operationRef.current = false;
@@ -226,7 +221,7 @@ export default function ModelManager() {
         await startServer(model.id, model.name);
       } catch (error) {
         if (!disposed) {
-          setMessage(`初期化失敗: ${String(error)}`);
+          setMessage({ key: "initFailed", detail: String(error) });
         }
       }
     };
@@ -272,7 +267,7 @@ export default function ModelManager() {
 
         if (!disposed && mountedRef.current && !healthy) {
           setServerStatus("error");
-          setMessage("翻訳サーバーとの接続が切断されました。");
+          setMessage({ key: "disconnected" });
         }
       } finally {
         checking = false;
@@ -285,12 +280,10 @@ export default function ModelManager() {
     };
   }, [serverStatus, checkHealth]);
 
-  const status = statusConfig[serverStatus];
-
   return (
     <div className="space-y-4 p-4">
       <div className="flex items-center justify-between gap-3">
-        <h2 className="text-base font-semibold">翻訳モデル</h2>
+        <h2 className="text-base font-semibold">{labels.title}</h2>
 
         <div
           className="flex items-center gap-2 text-xs text-zinc-400"
@@ -298,9 +291,9 @@ export default function ModelManager() {
           aria-live="polite"
         >
           <span
-            className={`h-2.5 w-2.5 shrink-0 rounded-full ${status.color}`}
+            className={`h-2.5 w-2.5 shrink-0 rounded-full ${statusColors[serverStatus]}`}
           />
-          <span>{status.label}</span>
+          <span>{labels[serverStatus]}</span>
         </div>
       </div>
 
@@ -319,20 +312,20 @@ export default function ModelManager() {
                 <div className="text-sm font-medium">{model.name}</div>
 
                 <div className="mt-1 text-xs opacity-60">
-                  {model.downloaded ? "ダウンロード済み" : "未ダウンロード"}
+                  {model.downloaded ? labels.downloaded : labels.notDownloaded}
                 </div>
               </div>
 
               {isActive && serverStatus === "ready" && (
                 <span className="rounded bg-green-500/10 px-2 py-1 text-xs text-green-500">
-                  使用中
+                  {labels.active}
                 </span>
               )}
             </div>
 
             {modelProgress !== null && (
               <div className="space-y-1 text-xs">
-                <div>ダウンロード: {modelProgress}%</div>
+                <div>{labels.download} {modelProgress}%</div>
                 <progress value={modelProgress} max={100} className="w-full" />
               </div>
             )}
@@ -361,7 +354,7 @@ export default function ModelManager() {
                     })
                   }
                 >
-                  ダウンロード
+                  {labels.download}
                 </button>
               )}
 
@@ -376,7 +369,7 @@ export default function ModelManager() {
                     className="rounded border px-3 py-1 text-xs disabled:opacity-40"
                     onClick={() => void startServer(model.id, model.name)}
                   >
-                    起動
+                    {labels.start}
                   </button>
 
                   <button
@@ -384,7 +377,7 @@ export default function ModelManager() {
                     className="rounded border px-3 py-1 text-xs disabled:opacity-40"
                     onClick={() => void stopServer()}
                   >
-                    停止
+                    {labels.stop}
                   </button>
 
                   <button
@@ -402,7 +395,7 @@ export default function ModelManager() {
                       )
                     }
                   >
-                    削除
+                    {labels.remove}
                   </button>
                 </>
               )}
@@ -417,7 +410,7 @@ export default function ModelManager() {
             serverStatus === "error" ? "text-red-500" : "text-zinc-400"
           }`}
         >
-          {message}
+          {labels[message.key]} {message.detail}
         </p>
       )}
     </div>

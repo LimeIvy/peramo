@@ -8,6 +8,8 @@ import { useMicStore } from "./micStore";
 import { useConversationAudioSettings } from "./conversationAudioSettings";
 import { useMicrophoneSelection } from "./useMicrophoneSelection";
 import { useWhisperModelSelection } from "./whisperModelStore";
+import { useUiLocaleStore } from "@/common/stores/uiLocaleStore";
+import { sttMessages } from "./sttMessages";
 
 type RecordingEvent =
   | { kind: "update"; confirmed: string[]; interim: string }
@@ -29,7 +31,8 @@ export default function Mic({ language }: MicProps) {
   const sessionRef = useRef<Session | null>(null);
   const recordingStatus = useMicStore((state) => state.recordingStatus);
   const addSegment = useTranslationStore((state) => state.addSegment);
-  const notice = error ?? (isTauri() ? deviceError : null);
+  const locale = useUiLocaleStore((state) => state.locale);
+  const notice = error ? `${sttMessages[locale].recordFailed} ${error}` : (isTauri() ? deviceError : null);
 
   useEffect(() => () => {
     const session = sessionRef.current;

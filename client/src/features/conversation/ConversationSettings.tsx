@@ -3,28 +3,57 @@ import { Link } from "react-router-dom";
 import AppButton from "@/common/components/ui/button";
 import AppModal from "@/common/components/ui/modal";
 import AppSwitch from "@/common/components/ui/switch";
-import { useUiLocaleStore } from "@/common/stores/uiLocaleStore";
+import { defineMessages, useUiLocaleStore } from "@/common/stores/uiLocaleStore";
 
-const labels = {
-  ja: {
-    title: "会話設定",
-    close: "閉じる",
-    outputPrefix: "設定の「",
-    outputDevice: "出力デバイス",
-    outputSuffix: "」を使います。",
-    capture: "相手の音声を翻訳する",
-    listen: "自分の翻訳音声を聞く",
-  },
-  en: {
-    title: "Conversation settings",
-    close: "Close",
-    outputPrefix: "Uses the ",
-    outputDevice: "output device",
-    outputSuffix: " selected for the other person's audio in device settings.",
-    capture: "Transcribe and translate audio from this device",
-    listen: "Also play my translated speech on this device",
-  },
-};
+const labels = defineMessages({
+  title: [
+    "会話設定",
+    "Conversation settings",
+    "对话设置",
+    "대화 설정",
+    "Gesprächseinstellungen",
+    "Ajustes de conversación",
+    "Réglages de conversation",
+    "Impostazioni conversazione",
+    "Настройки разговора",
+  ],
+  close: ["閉じる", "Close", "关闭", "닫기", "Schließen", "Cerrar", "Fermer", "Chiudi", "Закрыть"],
+  outputPrefix: ["設定の「", "Uses the ", "使用设备设置中的“", "장치 설정에서 선택한 ", "Verwendet das ", "Se utiliza el ", "Utilise le ", "Viene usato il ", "Используется "],
+  outputDevice: ["出力デバイス", "output device", "输出设备", "출력 장치", "Ausgabegerät", "dispositivo de salida", "périphérique de sortie", "dispositivo di uscita", "устройство вывода"],
+  outputSuffix: [
+    "」を使います。",
+    " selected for the other person's audio in device settings.",
+    "”。",
+    "를 사용합니다.",
+    " aus den Geräteeinstellungen.",
+    " seleccionado en los ajustes de dispositivos.",
+    " choisi dans les réglages des appareils.",
+    " selezionato nelle impostazioni dei dispositivi.",
+    " из настроек устройств.",
+  ],
+  capture: [
+    "相手の音声を翻訳する",
+    "Transcribe and translate audio from this device",
+    "翻译对方的语音",
+    "상대방 음성 번역하기",
+    "Sprache des Gegenübers übersetzen",
+    "Traducir la voz de la otra persona",
+    "Traduire la voix de l’interlocuteur",
+    "Traduci la voce dell’interlocutore",
+    "Переводить речь собеседника",
+  ],
+  listen: [
+    "自分の翻訳音声を聞く",
+    "Also play my translated speech on this device",
+    "同时播放我的翻译语音",
+    "내 번역 음성도 듣기",
+    "Meine Übersetzung ebenfalls abspielen",
+    "Escuchar también mi voz traducida",
+    "Écouter aussi la traduction de mes paroles",
+    "Ascolta anche la traduzione della mia voce",
+    "Слушать перевод своей речи",
+  ],
+});
 
 type ConversationSettingsProps = {
   captureEnabled: boolean;
