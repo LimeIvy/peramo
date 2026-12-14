@@ -1,9 +1,40 @@
 import { invoke, isTauri } from "@tauri-apps/api/core";
 import { useEffect, useRef, useState } from "react";
 import AppButton from "@/common/components/ui/button";
-import type { UiLocale } from "@/common/stores/uiLocaleStore";
+import { defineMessages, type UiLocale } from "@/common/stores/uiLocaleStore";
 import { speechThresholds, useConversationAudioSettings } from "@/features/stt/conversationAudioSettings";
 import { selectSpeechOutput, suppressOtherCapture } from "@/features/tts/speechOutputs";
+
+const labels = defineMessages({
+  threshold: ["閾値", "Threshold", "阈值", "기준값", "Schwelle", "Umbral", "Seuil", "Soglia", "Порог"],
+  detection: ["検出閾値", "Detection threshold", "检测阈值", "감지 기준값", "Erkennungsschwelle", "Umbral de detección", "Seuil de détection", "Soglia di rilevamento", "Порог обнаружения"],
+  level: ["音量", "Level", "音量", "음량", "Pegel", "Nivel", "Niveau", "Livello", "Уровень"],
+  stop: ["停止", "Stop", "停止", "중지", "Stopp", "Detener", "Arrêter", "Interrompi", "Стоп"],
+  testMic: ["マイクテスト", "Test microphone", "测试麦克风", "마이크 테스트", "Mikrofon testen", "Probar micrófono", "Tester le micro", "Prova microfono", "Проверить микрофон"],
+  testSpeaker: ["スピーカーテスト", "Test speaker", "测试扬声器", "스피커 테스트", "Lautsprecher testen", "Probar altavoz", "Tester le haut-parleur", "Prova altoparlante", "Проверить динамики"],
+  help: [
+    "選択中のスピーカーでテスト音を鳴らします。縦線は閾値です。",
+    "Plays test audio on the selected speaker. The vertical line marks the threshold.",
+    "通过所选扬声器播放测试音。竖线表示阈值。",
+    "선택한 스피커에서 테스트 소리를 재생합니다. 세로선은 기준값입니다.",
+    "Der ausgewählte Lautsprecher spielt einen Testton ab. Die senkrechte Linie zeigt die Schwelle.",
+    "Se reproducirá un sonido de prueba en el altavoz seleccionado. La línea vertical indica el umbral.",
+    "Un son de test sera joué sur le haut-parleur sélectionné. Le trait vertical indique le seuil.",
+    "Riproduce un suono di prova sull’altoparlante selezionato. La linea verticale indica la soglia.",
+    "На выбранных динамиках прозвучит тестовый сигнал. Вертикальная линия обозначает порог.",
+  ],
+  testError: [
+    "音声テストに失敗しました。",
+    "Audio test failed.",
+    "音频测试失败。",
+    "오디오 테스트에 실패했습니다.",
+    "Audiotest fehlgeschlagen.",
+    "Error en la prueba de audio.",
+    "Échec du test audio.",
+    "Test audio non riuscito.",
+    "Не удалось проверить звук.",
+  ],
+});
 
 const METER_MIN = -70;
 const BAR_COUNT = 32;
@@ -21,7 +52,7 @@ type Props = {
 };
 
 export default function AudioThresholdTest({ locale, label, source, deviceId, outputLabel }: Props) {
-  const ja = locale === "ja";
+  const t = labels[locale];
   const key = source === "mic" ? "micThresholdDb" : "outputThresholdDb";
   const threshold = useConversationAudioSettings((state) => state[key]);
   const setThreshold = useConversationAudioSettings((state) => state.setThreshold);
@@ -93,18 +124,16 @@ export default function AudioThresholdTest({ locale, label, source, deviceId, ou
     }
   }
 
-  const thresholdLabel = `${ja ? "閾値" : "Threshold"} ${threshold} dBFS`;
-  const levelLabel = level === null || level <= METER_MIN ? "—" : `${level.toFixed(1)} dBFS`;
-  const testLabel = testing ? (ja ? "停止" : "Stop")
-    : source === "mic" ? (ja ? "マイクテスト" : "Test microphone")
-      : (ja ? "スピーカーテスト" : "Test speaker");
+  const thresholdLabel = `${t.threshold} ${threshold} dBFS`;
+  const levelLabel = level === null || level <= METER_MIN ? "—" : `${level.toLocaleString(locale, { minimumFractionDigits: 1, maximumFractionDigits: 1 })} dBFS`;
+  const testLabel = testing ? t.stop : source === "mic" ? t.testMic : t.testSpeaker;
 
   return (
     <div className="space-y-3 pt-2 text-sm">
       <label className="flex w-fit items-center gap-2">
-        {ja ? "検出閾値" : "Detection threshold"}
+        {t.detection}
         <select
-          aria-label={ja ? `${label}の検出閾値` : `${label} detection threshold`}
+          aria-label={`${label} · ${t.detection}`}
           className="rounded-button border border-button-border bg-button-surface px-2 py-1.5"
           value={threshold}
           onChange={(event) => setThreshold(key, Number(event.target.value))}
@@ -115,20 +144,20 @@ export default function AudioThresholdTest({ locale, label, source, deviceId, ou
       <div className="flex flex-wrap items-center gap-x-4 gap-y-2 rounded-button border border-button-border bg-button-muted px-3 py-2">
         <AppButton
           variant="secondary"
-          className="min-h-9 w-36 px-3 text-sm"
+          className="min-h-9 min-w-36 max-w-full whitespace-normal px-3 text-sm"
           isDisabled={!isTauri() || (source === "output" && deviceId !== "default" && !outputLabel)}
           onPress={() => void test()}
         >
           {testLabel}
         </AppButton>
-        <div className="min-w-32 flex-1">
+        <div className="min-w-40 flex-1">
           <div className="mb-1 flex justify-between gap-2 text-xs text-button-text">
             <span>{thresholdLabel}</span>
             <span className="tabular-nums">{levelLabel}</span>
           </div>
           <div
             role="meter"
-            aria-label={ja ? `${label}の音量` : `${label} level`}
+            aria-label={`${label} · ${t.level}`}
             aria-valuemin={METER_MIN}
             aria-valuemax={0}
             aria-valuenow={level ?? METER_MIN}
@@ -156,10 +185,10 @@ export default function AudioThresholdTest({ locale, label, source, deviceId, ou
       </div>
       {source === "output" && (
         <p className="text-neutral-600">
-          {ja ? "選択中のスピーカーでテスト音を鳴らします。縦線は閾値です。" : "Plays test audio on the selected speaker. The vertical line marks the threshold."}
+          {t.help}
         </p>
       )}
-      {error && <p role="alert" className="wrap-anywhere text-red-700">{error}</p>}
+      {error && <p role="alert" className="wrap-anywhere text-red-700">{t.testError} {error}</p>}
     </div>
   );
 }

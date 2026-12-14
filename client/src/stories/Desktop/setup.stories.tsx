@@ -1,10 +1,17 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
+import { useArgs } from "storybook/preview-api";
+import { uiLanguages } from "@/common/stores/uiLocaleStore";
 import SetupScreen from "@/features/setup/SetupScreen";
 
 const meta = {
   title: "Desktop/Setup",
   component: SetupScreen,
   parameters: { layout: "fullscreen" },
+  argTypes: { locale: { control: "select", options: uiLanguages.map(({ id }) => id) } },
+  render: function SetupPreview(args) {
+    const [, updateArgs] = useArgs();
+    return <SetupScreen {...args} onLocaleChange={(locale) => updateArgs({ locale })} />;
+  },
   args: { locale: "ja", onRetry: () => {}, onContinue: () => {} },
 } satisfies Meta<typeof SetupScreen>;
 

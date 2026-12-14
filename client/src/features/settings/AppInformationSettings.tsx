@@ -4,28 +4,38 @@ import { open } from "@tauri-apps/plugin-shell";
 import { useEffect, useState, type MouseEvent } from "react";
 import { FaGithub } from "react-icons/fa";
 import AppButton from "@/common/components/ui/button";
-import type { UiLocale } from "@/common/stores/uiLocaleStore";
+import { defineMessages, type UiLocale } from "@/common/stores/uiLocaleStore";
 
 const licensesUrl = "https://github.com/LimeIvy/peramo/blob/main/THIRD_PARTY_NOTICES.md";
 
-const labels = {
-  ja: {
-    title: "アプリ情報",
-    version: "バージョン",
-    licensesLink: "GitHubでライセンス一覧を開く",
-    terms: "利用規約",
-    openError: "ブラウザーを開けませんでした。時間をおいて再試行してください。",
-    close: "閉じる",
-  },
-  en: {
-    title: "About Peramo",
-    version: "Version",
-    licensesLink: "Open the license list on GitHub",
-    terms: "Terms of use",
-    openError: "Could not open the browser. Try again in a moment.",
-    close: "Close",
-  },
-};
+const labels = defineMessages({
+  title: ["アプリ情報", "About Peramo", "关于 Peramo", "Peramo 정보", "Über Peramo", "Acerca de Peramo", "À propos de Peramo", "Informazioni su Peramo", "О Peramo"],
+  version: ["バージョン", "Version", "版本", "버전", "Version", "Versión", "Version", "Versione", "Версия"],
+  licensesLink: [
+    "GitHubでライセンス一覧を開く",
+    "Open the license list on GitHub",
+    "在 GitHub 上查看许可证列表",
+    "GitHub에서 라이선스 목록 열기",
+    "Lizenzliste auf GitHub öffnen",
+    "Abrir la lista de licencias en GitHub",
+    "Voir les licences sur GitHub",
+    "Apri l’elenco delle licenze su GitHub",
+    "Открыть список лицензий на GitHub",
+  ],
+  terms: ["利用規約", "Terms of use", "使用条款", "이용 약관", "Nutzungsbedingungen", "Condiciones de uso", "Conditions d’utilisation", "Condizioni d’uso", "Условия использования"],
+  openError: [
+    "ブラウザーを開けませんでした。時間をおいて再試行してください。",
+    "Could not open the browser. Try again in a moment.",
+    "无法打开浏览器，请稍后重试。",
+    "브라우저를 열 수 없습니다. 잠시 후 다시 시도하세요.",
+    "Der Browser konnte nicht geöffnet werden. Versuche es später erneut.",
+    "No se pudo abrir el navegador. Inténtalo de nuevo más tarde.",
+    "Impossible d’ouvrir le navigateur. Réessayez dans un instant.",
+    "Impossibile aprire il browser. Riprova tra poco.",
+    "Не удалось открыть браузер. Повторите попытку позже.",
+  ],
+  close: ["閉じる", "Close", "关闭", "닫기", "Schließen", "Cerrar", "Fermer", "Chiudi", "Закрыть"],
+});
 
 async function loadBundledTerms(signal: AbortSignal): Promise<string | null> {
   const response = await fetch(`${import.meta.env.BASE_URL}third-party-licenses/terms-of-use.txt`, { signal });

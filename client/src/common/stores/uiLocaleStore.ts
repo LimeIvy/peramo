@@ -6,8 +6,8 @@ const languageNames = {
   es: "Español", fr: "Français", it: "Italiano", ru: "Русский",
 } as const;
 
-export type MessageLocale = keyof typeof languageNames;
-export const uiLanguages = (Object.keys(languageNames) as MessageLocale[]).map((id) => ({
+export type UiLocale = keyof typeof languageNames;
+export const uiLanguages = (Object.keys(languageNames) as UiLocale[]).map((id) => ({
   id, name: languageNames[id],
 }));
 
@@ -19,10 +19,12 @@ type Translations = readonly [
 export function defineMessages<Key extends string>(rows: Record<Key, Translations>) {
   return Object.fromEntries(uiLanguages.map(({ id }, index) => [
     id, Object.fromEntries((Object.keys(rows) as Key[]).map((key) => [key, rows[key][index]])),
-  ])) as Record<MessageLocale, Record<Key, string>>;
+  ])) as Record<UiLocale, Record<Key, string>>;
 }
 
-export type UiLocale = "ja" | "en";
+function isLocale(value: unknown): value is UiLocale {
+  return typeof value === "string" && Object.hasOwn(languageNames, value);
+}
 
 type UiLocaleStore = {
   locale: UiLocale;
@@ -35,6 +37,13 @@ export const useUiLocaleStore = create<UiLocaleStore>()(
       locale: "ja",
       setLocale: (locale) => set({ locale }),
     }),
-    { name: "ui-locale-settings", partialize: (state) => ({ locale: state.locale }) },
+    {
+      name: "ui-locale-settings",
+      partialize: (state) => ({ locale: state.locale }),
+      merge: (saved, current) => {
+        const locale = (saved as { locale?: unknown } | null)?.locale;
+        return isLocale(locale) ? { ...current, locale } : current;
+      },
+    },
   ),
 );

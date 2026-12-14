@@ -14,6 +14,7 @@ export default function Setup() {
   return (
     <SetupScreen
       locale={locale}
+      onLocaleChange={useUiLocaleStore.getState().setLocale}
       models={models}
       onRetry={(model) => void installInitialModel(model)}
       onContinue={completeInitialSetup}

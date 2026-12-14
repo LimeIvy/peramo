@@ -3,44 +3,8 @@ import { ChevronDown, CircleHelp, Headphones, Mic, Volume2 } from "lucide-react"
 import AudioDeviceSelect from "@/common/components/AudioDeviceSelect";
 import type { UiLocale } from "@/common/stores/uiLocaleStore";
 import { getMonitorOutput, isSpeechMonitorEnabled } from "@/features/tts/speechOutputs";
+import { audioLabels } from "./audioLabels";
 import AudioThresholdTest from "./AudioThresholdTest";
-
-const labels = {
-  ja: {
-    title: "音声設定",
-    microphone: "マイク",
-    microphoneHelp: "自分の声を取り込むデバイス",
-    primary: "音声の出力先",
-    primaryHelp: "翻訳した自分の声を流すデバイス",
-    monitor: "スピーカー(相手の音声)",
-    system: "システムの既定",
-    missing: "未接続のデバイス",
-    error: "出力デバイスを取得できませんでした。マイクのアクセス許可を確認してください。",
-    helpTitle: "通話相手に翻訳音声を届けるには？",
-    helpSteps: [
-      "Peramo の「音声の出力先」で VB-CABLE の CABLE Input を選びます。",
-      "通話アプリのマイク設定で CABLE Output を選びます。",
-    ],
-    helpMonitor: "通話アプリと同じスピーカーを選択してください。",
-  },
-  en: {
-    title: "Audio settings",
-    microphone: "Microphone",
-    microphoneHelp: "Device that captures your voice",
-    primary: "Audio output",
-    primaryHelp: "Device that plays your translated speech",
-    monitor: "Speaker (other person's audio)",
-    system: "System default",
-    missing: "Unavailable device",
-    error: "Could not list output devices. Check microphone access.",
-    helpTitle: "How do I send translated speech to my call?",
-    helpSteps: [
-      "In Peramo, select VB-CABLE's CABLE Input under Audio output.",
-      "In your call app, select CABLE Output as the microphone.",
-    ],
-    helpMonitor: "Choose the same speaker as in your call app.",
-  },
-};
 
 export type OutputDevice = Pick<MediaDeviceInfo, "deviceId" | "label">;
 
@@ -49,7 +13,7 @@ export default function OutputSettings({ locale, microphone, sampleDevices }: {
   microphone: ReactNode;
   sampleDevices?: OutputDevice[];
 }) {
-  const t = labels[locale];
+  const t = audioLabels[locale];
   const [devices, setDevices] = useState<OutputDevice[]>(sampleDevices ?? []);
   const [hasNamedOutputs, setHasNamedOutputs] = useState(false);
   const requestedAccess = useRef(false);
@@ -132,7 +96,7 @@ export default function OutputSettings({ locale, microphone, sampleDevices }: {
                   <AudioThresholdTest
                     key={value}
                     locale={locale}
-                    label={locale === "ja" ? "スピーカー" : "Speaker"}
+                    label={t.speaker}
                     source="output"
                     deviceId={value}
                     outputLabel={devices.find((device) => device.deviceId === value)?.label}
@@ -151,7 +115,8 @@ export default function OutputSettings({ locale, microphone, sampleDevices }: {
           <ChevronDown aria-hidden="true" className="size-4 shrink-0 group-open:rotate-180" />
         </summary>
         <ol className="list-decimal space-y-1 border-t border-button-border px-4 py-3 pl-9 text-sm">
-          {t.helpSteps.map((step) => <li key={step}>{step}</li>)}
+          <li>{t.helpOutput}</li>
+          <li>{t.helpInput}</li>
         </ol>
       </details>
     </div>

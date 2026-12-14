@@ -1,17 +1,19 @@
+import { useUiMessages } from "@/common/data/uiMessages";
 import { useLocation, useNavigate } from "react-router-dom";
 import { MessageCircle, BookOpen, Mic, Settings } from "lucide-react";
 import { Tabs } from "../common/components/ui/tabs";
 import { useUiLocaleStore } from "@/common/stores/uiLocaleStore";
 
 const items = [
-  { to: "/conversation", label: { ja: "会話", en: "Chat" }, icon: MessageCircle },
-  { to: "/study", label: { ja: "学習", en: "Study" }, icon: BookOpen },
-  { to: "/sound-clone", label: { ja: "声を生成", en: "Voices" }, icon: Mic },
-  { to: "/settings", label: { ja: "設定", en: "Settings" }, icon: Settings },
-];
+  { to: "/conversation", label: "chat", icon: MessageCircle },
+  { to: "/study", label: "study", icon: BookOpen },
+  { to: "/sound-clone", label: "voices", icon: Mic },
+  { to: "/settings", label: "settings", icon: Settings },
+] as const;
 
 export default function Sidebar({ inert = false }: { inert?: boolean }) {
   const locale = useUiLocaleStore((state) => state.locale);
+  const labels = useUiMessages();
   const location = useLocation();
   const navigate = useNavigate();
   const selectedTab =
@@ -22,10 +24,10 @@ export default function Sidebar({ inert = false }: { inert?: boolean }) {
     )?.to ?? "/conversation";
 
   return (
-    <aside inert={inert} lang={locale} className="w-52 shrink-0 overflow-y-auto border-r border-[#DDEBE8] bg-white p-4">
+    <aside inert={inert} lang={locale} className="w-52 shrink-0 overflow-y-auto border-r border-[#DDEBE8] bg-white p-4 [&:lang(de)]:w-60 [&:lang(it)]:w-60">
       <div className="flex items-center justify-center gap-2 mt-2 mb-8">
         <img
-          alt="Peramo Logo"
+          alt=""
           className="h-12 w-12 rounded-full ml-1"
           src={`/icon512_maskable.png`}
         />
@@ -42,16 +44,16 @@ export default function Sidebar({ inert = false }: { inert?: boolean }) {
           variant="secondary"
         >
           <Tabs.ListContainer>
-            <Tabs.List aria-label={locale === "ja" ? "メインナビゲーション" : "Main navigation"} className="gap-4">
+            <Tabs.List aria-label={labels.nav} className="gap-4">
               {items.map(({ to, label, icon: Icon }) => (
                 <Tabs.Tab
-                  className="flex w-full justify-start rounded-2xl px-6 py-6 text-left text-xl text-[#687A99] data-[selected=true]:font-semibold data-[selected=true]:text-[#168B73]"
+                  className="flex w-full justify-start rounded-2xl px-3 py-6 text-left text-lg text-[#687A99] data-[selected=true]:font-semibold data-[selected=true]:text-[#168B73]"
                   id={to}
                   key={to}
                 >
                   <div className="flex w-full items-center justify-start gap-3">
                     <Icon aria-hidden="true" size={32} className="shrink-0" />
-                    <span className="min-w-0 text-left wrap-break-word">{label[locale]}</span>
+                    <span className="min-w-0 whitespace-normal text-left wrap-anywhere">{labels[label]}</span>
                     {to === selectedTab && (
                       <Tabs.Indicator className="bg-primary" />
                     )}

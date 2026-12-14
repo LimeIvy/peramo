@@ -1,7 +1,7 @@
 import { composeStory, type Meta, type StoryObj } from "@storybook/react-vite";
 import { useState } from "react";
 import MicSelect from "@/common/components/MicSelect";
-import type { UiLocale } from "@/common/stores/uiLocaleStore";
+import { useUiLocaleStore, type UiLocale } from "@/common/stores/uiLocaleStore";
 import SettingsScreen from "@/features/settings/SettingsScreen";
 import AppInformationSettings from "@/features/settings/AppInformationSettings";
 import AppUpdateSettings from "@/features/settings/AppUpdateSettings";
@@ -24,7 +24,7 @@ function DeviceExample({ locale }: { locale: UiLocale }) {
   ];
   const [deviceId, setDeviceId] = useState(devices[0].id);
 
-  return <MicSelect devices={devices} value={deviceId} onChange={setDeviceId} label={locale === "ja" ? "マイク" : "Microphone"} fullWidth />;
+  return <MicSelect devices={devices} value={deviceId} onChange={setDeviceId} fullWidth />;
 }
 
 function SettingsExample({ defaultSelectedKey, zonos, update, showTerms }: {
@@ -33,7 +33,7 @@ function SettingsExample({ defaultSelectedKey, zonos, update, showTerms }: {
   update?: UpdateStatus;
   showTerms?: boolean;
 }) {
-  const [locale, setLocale] = useState<UiLocale>("ja");
+  const { locale, setLocale } = useUiLocaleStore();
   const [provider, setProvider] = useState<TtsProvider>(zonos ? "zonos3" : "cosyvoice");
 
   return (
@@ -55,7 +55,7 @@ function SettingsExample({ defaultSelectedKey, zonos, update, showTerms }: {
           { deviceId: "cable", label: "CABLE Input (VB-Audio Virtual Cable)" },
         ]}
         microphone={<DeviceExample locale={locale} />}
-        transcription={<div lang="ja"><InstalledWhisperModels /></div>}
+        transcription={<InstalledWhisperModels />}
         speechExtras={zonos && provider === "zonos3" && <ZonosPreparation state={zonos} locale={locale} onRetry={() => {}} />}
       />
     </main>

@@ -1,5 +1,6 @@
 import { BrowserRouter, Routes, Route, Navigate } from "react-router-dom";
 import { useEffect } from "react";
+import { useUiLocaleStore } from "@/common/stores/uiLocaleStore";
 import "../index.css"
 import AppLayout from "./AppLayout";
 import Conversation from "@/features/conversation/Conversation";
@@ -12,6 +13,10 @@ import { initializeLocalRuntime } from "./localStartup";
 import { checkAppUpdate } from "@/features/settings/appUpdater";
 
 export default function App() {
+  const locale = useUiLocaleStore((state) => state.locale);
+  useEffect(() => {
+    document.documentElement.lang = locale;
+  }, [locale]);
   const setupCompleted = useInitialSetup((state) => state.completed);
   const showSetup = needsInitialSetup(setupCompleted);
 

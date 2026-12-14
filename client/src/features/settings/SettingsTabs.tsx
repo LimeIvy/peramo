@@ -1,6 +1,6 @@
 import { Captions, Mic, Settings2, Volume2 } from "lucide-react";
 import type { ReactNode } from "react";
-import type { UiLocale } from "@/common/stores/uiLocaleStore";
+import { defineMessages, type UiLocale } from "@/common/stores/uiLocaleStore";
 import { Tabs } from "@/common/components/ui/tabs";
 
 const sections = [
@@ -10,22 +10,23 @@ const sections = [
   { id: "speech", icon: Volume2 },
 ] as const;
 
-const labels = {
-  ja: {
-    categories: "設定カテゴリ",
-    general: "全般",
-    devices: "デバイス",
-    transcription: "文字おこし",
-    speech: "読み上げ",
-  },
-  en: {
-    categories: "Settings categories",
-    general: "General",
-    devices: "Devices",
-    transcription: "Transcription",
-    speech: "Speech",
-  },
-} as const;
+const labels = defineMessages({
+  categories: [
+    "設定カテゴリ",
+    "Settings categories",
+    "设置类别",
+    "설정 카테고리",
+    "Einstellungskategorien",
+    "Categorías de ajustes",
+    "Catégories de réglages",
+    "Categorie delle impostazioni",
+    "Разделы настроек",
+  ],
+  general: ["全般", "General", "常规", "일반", "Allgemein", "General", "Général", "Generali", "Общие"],
+  devices: ["デバイス", "Devices", "设备", "장치", "Geräte", "Dispositivos", "Appareils", "Dispositivi", "Устройства"],
+  transcription: ["文字おこし", "Transcription", "转写", "받아쓰기", "Transkription", "Transcripción", "Transcription", "Trascrizione", "Расшифровка"],
+  speech: ["読み上げ", "Speech", "朗读", "읽어주기", "Vorlesen", "Lectura", "Lecture", "Lettura", "Озвучивание"],
+});
 
 export type SettingsSection = (typeof sections)[number]["id"];
 
@@ -53,7 +54,7 @@ export default function SettingsTabs({
               className="h-12 min-w-0 flex-1 gap-1.5 rounded-button px-0.5 text-xs font-bold text-button-text transition-none aria-selected:text-white data-[focus-visible=true]:text-white @min-[30rem]:px-2 @min-[30rem]:text-sm"
             >
               <Icon aria-hidden="true" size={18} className="hidden shrink-0 @min-[30rem]:block" />
-              <span className="min-w-0 wrap-break-word leading-tight">{text[id]}</span>
+              <span className="min-w-0 whitespace-normal wrap-anywhere leading-tight">{text[id]}</span>
               <Tabs.Indicator className="rounded-button bg-primary shadow-primary transition-none" />
             </Tabs.Tab>
           ))}
