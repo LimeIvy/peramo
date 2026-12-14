@@ -119,6 +119,7 @@ export async function generateZonosSpeech(
       speaker_embedding_id: speaker.speakerId,
       speaker_cfg_scale: SPEAKER_CFG_SCALE,
       temperature: GENERATION_TEMPERATURE,
+      laci: true,
       short_text: "off",
       stream: false,
       format: "wav",

@@ -303,6 +303,11 @@ SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 SOURCE.txt
 
+Zyphra ZONOS3-Mini LACI alignment heads (Apache License 2.0)
+https://huggingface.co/Zyphra/ZONOS3-Mini/tree/2921b8821772b0bd10a04456863d21abf9d2f283/web/laci
+The original JSON files are bundled under their language codes from index.json
+(cmn, en_us, ja, ko, de, es, fr_fr, it, ru). Contents are unchanged.
+
 ZONOS3-Mini native server: https://github.com/Zyphra/ZONOS3-Mini/tree/a50e14117d99181ba7f28047b451ba03ba1a09a9/servers/ggml
 GGML: https://github.com/ggml-org/ggml
 

@@ -63,7 +63,7 @@ it("uses the CosyVoice endpoint for the cloud provider", async () => {
   }));
 });
 
-it.each(speechLanguages)("generates ZONOS3 WAV for $code", async ({ code: language, zonos: zonosLanguage }) => {
+it.each(speechLanguages)("generates ZONOS3 WAV with LACI for $code", async ({ code: language, zonos: zonosLanguage }) => {
   const wav = zonosWav(1);
   const fetchMock = vi.fn().mockResolvedValue(wav);
   vi.stubGlobal("fetch", fetchMock);
@@ -76,7 +76,7 @@ it.each(speechLanguages)("generates ZONOS3 WAV for $code", async ({ code: langua
     body: JSON.stringify({
       text: "hello", language: zonosLanguage, speaker_mode: "embedding",
       speaker_embedding_id: "zonos-speaker", speaker_cfg_scale: 1, temperature: 0.75,
-      short_text: "off", stream: false, format: "wav",
+      laci: true, short_text: "off", stream: false, format: "wav",
     }),
     signal,
   });

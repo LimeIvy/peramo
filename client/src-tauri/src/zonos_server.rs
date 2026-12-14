@@ -11,10 +11,10 @@ use std::{
     process::Command,
 };
 
-#[cfg(not(windows))]
-use std::process::Child;
 #[cfg(windows)]
 use crate::windows_job::JobChild as Child;
+#[cfg(not(windows))]
+use std::process::Child;
 
 use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, Manager};
@@ -23,6 +23,8 @@ use tauri::{AppHandle, Manager};
 const HOST: &str = "127.0.0.1";
 #[cfg(windows)]
 const PORT: u16 = 1919;
+const LACI_LANGUAGES: [&str; 9] = ["cmn", "en_us", "ja", "ko", "de", "es", "fr_fr", "it", "ru"];
+const LACI_RESOURCE: &str = "resources/zonos3-laci";
 const STARTUP_TIMEOUT: Duration = Duration::from_secs(60);
 const LOG_HINT: &str = "AppLocalData/logs/zonos3.log を確認してください。";
 
@@ -67,6 +69,8 @@ struct Capabilities {
     speaker_audio_upload: bool,
     speaker_cfg_supported: bool,
     speaker_cfg_modes: Vec<String>,
+    #[serde(default)]
+    laci_languages: Vec<String>,
 }
 
 impl ZonosServer {
@@ -76,14 +80,14 @@ impl ZonosServer {
             .map_err(|_| "ZONOS3の実行状態を取得できませんでした。".into())
     }
 
-    fn start(&self, data_dir: &Path) -> Result<(), String> {
+    fn start(&self, data_dir: &Path, laci_dir: &Path) -> Result<(), String> {
         let mut state = self.lock()?;
         state.check_child()?;
         if state.child.is_some() {
             return Ok(());
         }
 
-        let (child, port) = spawn_server(data_dir)?;
+        let (child, port) = spawn_server(data_dir, laci_dir)?;
         state.generation += 1;
         state.last_exit = None;
         state.child = Some(RunningProcess {
@@ -145,7 +149,7 @@ impl ZonosServer {
             }),
             Ok(false) => Ok(ZonosStatus::Failed {
                 message: format!(
-                    "ZONOS3が音声登録・Embedding・Speaker CFGに対応していません。{LOG_HINT}"
+                    "ZONOS3の音声登録・Embedding・Speaker CFG・全言語のLACIを確認できませんでした。{LOG_HINT}"
                 ),
             }),
             Err(_) if process.started_at.elapsed() < STARTUP_TIMEOUT => Ok(ZonosStatus::Starting),
@@ -194,7 +198,7 @@ fn required_file(path: PathBuf) -> Result<PathBuf, String> {
 }
 
 #[cfg(windows)]
-fn spawn_server(data_dir: &Path) -> Result<(Child, u16), String> {
+fn spawn_server(data_dir: &Path, laci_dir: &Path) -> Result<(Child, u16), String> {
     if !cfg!(target_arch = "x86_64") {
         return Err("このZONOS3ランタイムはWindows x64用です。".into());
     }
@@ -213,7 +217,10 @@ fn spawn_server(data_dir: &Path) -> Result<(Child, u16), String> {
 
     let listener = crate::reserve_loopback_port(PORT)
         .map_err(|error| format!("ZONOS3用のポートを確保できません: {error}"))?;
-    let port = listener.local_addr().map_err(|error| error.to_string())?.port();
+    let port = listener
+        .local_addr()
+        .map_err(|error| error.to_string())?
+        .port();
 
     let log_dir = data_dir.join("logs");
     fs::create_dir_all(&log_dir)
@@ -223,7 +230,8 @@ fn spawn_server(data_dir: &Path) -> Result<(Child, u16), String> {
 
     let mut command = Command::new(exe);
     command
-        .current_dir(&runtime)
+        // Relative head paths also work when the installation path contains Japanese characters.
+        .current_dir(laci_dir)
         .env("ZONOS3_FFMPEG", ffmpeg)
         .env_remove("ZONOS3_ACCESS_TOKEN")
         .arg(backbone)
@@ -244,6 +252,13 @@ fn spawn_server(data_dir: &Path) -> Result<(Child, u16), String> {
             "1",
         ]);
 
+    for lang in LACI_LANGUAGES {
+        required_file(laci_dir.join(format!("{lang}.json")))?;
+        command
+            .arg("--laci-heads")
+            .arg(format!("{lang}={lang}.json"));
+    }
+
     drop(listener);
     Child::spawn(&command, log)
         .map(|child| (child, port))
@@ -251,7 +266,7 @@ fn spawn_server(data_dir: &Path) -> Result<(Child, u16), String> {
 }
 
 #[cfg(not(windows))]
-fn spawn_server(_data_dir: &Path) -> Result<(Child, u16), String> {
+fn spawn_server(_data_dir: &Path, _laci_dir: &Path) -> Result<(Child, u16), String> {
     Err("このZONOS3ランタイムはWindows x64用です。".into())
 }
 
@@ -270,7 +285,12 @@ async fn probe_capabilities(base_url: &str) -> Result<bool, reqwest::Error> {
         .json::<Capabilities>()
         .await?;
 
-    Ok(capabilities.speaker_embedding_dim == Some(192)
+    Ok(LACI_LANGUAGES.iter().all(|lang| {
+        capabilities
+            .laci_languages
+            .iter()
+            .any(|loaded| loaded == lang)
+    }) && capabilities.speaker_embedding_dim == Some(192)
         && capabilities.speaker_embedding_upload
         && capabilities.speaker_audio_upload
         && capabilities.speaker_cfg_supported
@@ -287,7 +307,11 @@ pub async fn start_zonos_server(app: AppHandle) -> Result<(), String> {
             .path()
             .app_local_data_dir()
             .map_err(|error| error.to_string())?;
-        app.state::<ZonosServer>().start(&data_dir)
+        let laci_dir = app
+            .path()
+            .resolve(LACI_RESOURCE, tauri::path::BaseDirectory::Resource)
+            .map_err(|error| error.to_string())?;
+        app.state::<ZonosServer>().start(&data_dir, &laci_dir)
     })
     .await
     .map_err(|error| error.to_string())?
@@ -303,4 +327,28 @@ pub async fn stop_zonos_server(app: AppHandle) -> Result<(), String> {
 #[tauri::command]
 pub async fn get_zonos_server_status(app: AppHandle) -> Result<ZonosStatus, String> {
     app.state::<ZonosServer>().status().await
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn bundled_laci_heads_cover_every_speech_language() {
+        let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join(LACI_RESOURCE);
+        let languages = include_str!("../../src/common/data/speechLanguages.ts");
+        let codes: Vec<_> = languages
+            .split("zonos: \"")
+            .skip(1)
+            .map(|part| part.split('"').next().unwrap())
+            .collect();
+        assert_eq!(codes.len(), LACI_LANGUAGES.len());
+        for code in codes {
+            assert!(LACI_LANGUAGES.contains(&code), "{code}");
+            let data = std::fs::read(dir.join(format!("{code}.json"))).unwrap();
+            let spec: serde_json::Value = serde_json::from_slice(&data).unwrap();
+            assert_eq!(spec["model"], "zonos3_mini");
+            assert!(!spec["heads"].as_array().unwrap().is_empty(), "{code}");
+        }
+    }
 }
