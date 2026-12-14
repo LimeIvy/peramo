@@ -1,6 +1,8 @@
 import { defineMessages } from "@/common/stores/uiLocaleStore";
 
 export const translationMessages = defineMessages({
+  favorite: ["お気に入りに保存", "Save to favorites", "添加到收藏", "즐겨찾기에 저장", "Zu Favoriten hinzufügen", "Guardar en favoritos", "Ajouter aux favoris", "Salva nei preferiti", "Сохранить в избранном"],
+  favoriteFailed: ["お気に入りを更新できませんでした", "Could not update favorites", "无法更新收藏", "즐겨찾기를 업데이트하지 못했습니다", "Favoriten konnten nicht aktualisiert werden", "No se pudieron actualizar los favoritos", "Impossible de mettre à jour les favoris", "Impossibile aggiornare i preferiti", "Не удалось обновить избранное"],
   placeholder: ["翻訳結果がここに表示されます", "Translations will appear here", "翻译结果将显示在这里", "번역 결과가 여기에 표시됩니다", "Übersetzungen werden hier angezeigt", "Las traducciones aparecerán aquí", "Les traductions s’afficheront ici", "Le traduzioni appariranno qui", "Здесь появится перевод"],
   failed: ["翻訳に失敗しました", "Translation failed", "翻译失败", "번역하지 못했습니다", "Übersetzung fehlgeschlagen", "No se pudo traducir", "Échec de la traduction", "Traduzione non riuscita", "Не удалось перевести"],
   translating: ["翻訳中…", "Translating…", "正在翻译…", "번역 중…", "Wird übersetzt…", "Traduciendo…", "Traduction en cours…", "Traduzione in corso…", "Перевод…"],

@@ -1,4 +1,5 @@
 import { LoaderCircle, Play, Square } from "lucide-react";
+import { motion, useReducedMotion } from "motion/react";
 import { useUiMessages } from "@/common/data/uiMessages";
 
 type SpeechStatus = "idle" | "queued" | "loading" | "playing";
@@ -13,6 +14,8 @@ type SpeechButtonProps = {
 
 export function SpeechButton({ text, status, error, play, stop }: SpeechButtonProps) {
   const labels = useUiMessages();
+  const reduceMotion = useReducedMotion();
+  const disabled = status === "idle" && !text;
   const speechLabels = {
     idle: { name: labels.play, text: "" },
     queued: { name: labels.cancelQueued, text: labels.queued },
@@ -21,21 +24,27 @@ export function SpeechButton({ text, status, error, play, stop }: SpeechButtonPr
   };
   return (
     <div>
-      <button
-        type="button"
-        disabled={status === "idle" && !text}
-        aria-label={speechLabels[status].name}
-        onClick={() => {
-          if (status !== "idle") stop();
-          else void play(text);
-        }}
-        className="mt-1 flex cursor-pointer items-center gap-1 rounded-full text-primary hover:bg-primary/10 disabled:cursor-not-allowed disabled:opacity-50"
+      <motion.span
+        className="inline-flex"
+        whileTap={reduceMotion || disabled ? undefined : { scale: 0.92 }}
+        transition={{ type: "spring", stiffness: 500, damping: 32 }}
       >
-        {status === "loading" ? <LoaderCircle className="h-4 w-4 animate-spin" aria-hidden="true" />
-          : status === "queued" || status === "playing" ? <Square className="h-4 w-4" fill="currentColor" aria-hidden="true" />
-          : <Play className="h-4 w-4" fill="currentColor" aria-hidden="true" />}
-        {status !== "idle" && <span className="text-xs">{speechLabels[status].text}</span>}
-      </button>
+        <button
+          type="button"
+          disabled={disabled}
+          aria-label={speechLabels[status].name}
+          onClick={() => {
+            if (status !== "idle") stop();
+            else void play(text);
+          }}
+          className="flex h-9 min-w-9 cursor-pointer items-center justify-center gap-1 rounded-full px-2 text-primary hover:bg-primary/10 disabled:cursor-not-allowed disabled:opacity-50"
+        >
+          {status === "loading" ? <LoaderCircle className="h-4 w-4 animate-spin" aria-hidden="true" />
+            : status === "queued" || status === "playing" ? <Square className="h-4 w-4" fill="currentColor" aria-hidden="true" />
+            : <Play className="h-4 w-4" fill="currentColor" aria-hidden="true" />}
+          {status !== "idle" && <span className="text-xs">{speechLabels[status].text}</span>}
+        </button>
+      </motion.span>
       {error && <p role="alert" className="mt-1 text-sm text-red-600">{error}</p>}
     </div>
   );

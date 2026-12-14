@@ -1,6 +1,7 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, fn } from "storybook/test";
 import { StudyCandidateRow } from "@/features/study/StudyCandidateRow";
+import { chinesePhrase, koreanPhrase } from "./study-fixtures";
 
 const meta = {
   id: "study-candidate-row",
@@ -8,7 +9,7 @@ const meta = {
   component: StudyCandidateRow,
   decorators: [(Story) => <div className="mx-auto max-w-xl"><Story /></div>],
   args: {
-    candidate: { id: "1", sourceText: "また一緒にご飯に行こうね。", sourceLanguage: "ja-JP", targetLanguage: "ko-KR" },
+    candidate: { ...koreanPhrase, id: "1" },
     onSelect: fn(),
   },
 } satisfies Meta<typeof StudyCandidateRow>;
@@ -28,11 +29,6 @@ export const Default: Story = {
 
 export const LongPhrase: Story = {
   args: {
-    candidate: {
-      id: "2",
-      sourceText: "この前教えてくれたお店に行ってきたよ。料理もおいしかったし、お店の人も親切だったから、今度は一緒に行けたらうれしいな。",
-      sourceLanguage: "ja-JP",
-      targetLanguage: "zh-CN",
-    },
+    candidate: { ...chinesePhrase, id: "2" },
   },
 };

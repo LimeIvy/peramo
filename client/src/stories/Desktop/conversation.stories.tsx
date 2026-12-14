@@ -36,6 +36,20 @@ type Story = StoryObj<typeof meta>;
 
 export const Default: Story = {};
 
+export const Favorites: Story = {
+  beforeEach: () => {
+    const previous = useTranslationStore.getState().segments;
+    useTranslationStore.setState({
+      segments: [
+        { id: -1, createdAt: 1, speaker: "other", text: "Have you been here before?", translation: "ここに来たことはありますか？", targetLanguage: "ja-JP", languages: { sourceLanguage: "en-US", targetLanguage: "ja-JP" } },
+        { id: -2, createdAt: 2, speaker: "self", text: "初めてです。おすすめはありますか？", translation: "It's my first time. What would you recommend?", targetLanguage: "en-US", languages: { sourceLanguage: "ja-JP", targetLanguage: "en-US" } },
+        { id: -3, createdAt: 3, speaker: "other", text: "The rooftop has a great view.", translation: "屋上からの景色がきれいですよ。", targetLanguage: "ja-JP", languages: { sourceLanguage: "en-US", targetLanguage: "ja-JP" } },
+      ],
+    });
+    return () => useTranslationStore.setState({ segments: previous });
+  },
+};
+
 export const PreparingModels: Story = {
   beforeEach: () => {
     const previous = useLocalStartup.getState();

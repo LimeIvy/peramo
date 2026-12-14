@@ -205,6 +205,8 @@ pub(crate) struct ListStudyMessagesInput {
 struct StudyMessageSummary {
     id: String,
     source_preview: String,
+    source_text: String,
+    translated_text: Option<String>,
     source_language: SpeechLanguageCode,
     target_language: SpeechLanguageCode,
     created_at: i64,
@@ -311,6 +313,38 @@ async fn with_database<T: Send + 'static>(
         log::warn!("study DB {}: {:?}", operation, error.code);
         error
     })
+}
+
+#[tauri::command]
+pub(crate) async fn load_study_phrases(
+    app: AppHandle,
+    legacy: Vec<FavoritePhrase>,
+) -> StudyResult<Vec<FavoritePhrase>> {
+    with_database(app, "load_study_phrases", None, move |db| {
+        db.load_study_phrases(&legacy)
+    })
+    .await
+}
+
+#[derive(Debug, Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub(crate) struct FavoritePhrase {
+    source_language: SpeechLanguageCode,
+    source_text: String,
+    target_language: SpeechLanguageCode,
+    translated_text: String,
+}
+
+#[tauri::command]
+pub(crate) async fn set_study_phrase(
+    app: AppHandle,
+    phrase: FavoritePhrase,
+    saved: bool,
+) -> StudyResult<()> {
+    with_database(app, "set_study_phrase", None, move |db| {
+        db.set_study_phrase(&phrase, saved)
+    })
+    .await
 }
 
 #[tauri::command]

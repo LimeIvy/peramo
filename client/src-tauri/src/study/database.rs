@@ -12,8 +12,34 @@ use serde::de::{DeserializeOwned, value::StrDeserializer};
 
 use super::*;
 
-const SCHEMA_VERSION: i32 = 1;
+const SCHEMA_VERSION: i32 = 2;
 const PREVIEW_LENGTH: i64 = 120;
+
+fn set_favorite(connection: &Connection, phrase: &FavoritePhrase, saved: bool) -> StudyResult<()> {
+    let source = phrase.source_text.trim();
+    let translation = phrase.translated_text.trim();
+    if source.is_empty() || translation.is_empty() {
+        return Err(StudyError::new(ErrorCode::InvalidInput));
+    }
+    let sql = if saved {
+        "INSERT INTO study_phrases (source_language, source_text, target_language, translated_text)
+         VALUES (?1, ?2, ?3, ?4)
+         ON CONFLICT (source_language, source_text, target_language, translated_text) DO NOTHING"
+    } else {
+        "DELETE FROM study_phrases WHERE source_language = ?1 AND source_text = ?2
+         AND target_language = ?3 AND translated_text = ?4"
+    };
+    connection.execute(
+        sql,
+        params![
+            phrase.source_language.as_str(),
+            source,
+            phrase.target_language.as_str(),
+            translation
+        ],
+    )?;
+    Ok(())
+}
 
 pub(super) struct Database {
     connection: Connection,
@@ -47,13 +73,15 @@ impl Database {
                 connection.transaction_with_behavior(TransactionBehavior::Immediate)?;
             let version: i32 =
                 transaction.pragma_query_value(None, "user_version", |row| row.get(0))?;
-            match version {
-                0 => {
-                    transaction.execute_batch(include_str!("schema.sql"))?;
-                    transaction.pragma_update(None, "user_version", SCHEMA_VERSION)?;
-                }
-                SCHEMA_VERSION => {}
-                _ => return Err(StudyError::new(ErrorCode::StorageUnavailable)),
+            if !(0..=SCHEMA_VERSION).contains(&version) {
+                return Err(StudyError::new(ErrorCode::StorageUnavailable));
+            }
+            if version == 0 {
+                transaction.execute_batch(include_str!("schema.sql"))?;
+            }
+            if version < 2 {
+                transaction.execute_batch(include_str!("favorites.sql"))?;
+                transaction.pragma_update(None, "user_version", SCHEMA_VERSION)?;
             }
             transaction.commit()?;
         }
@@ -61,6 +89,41 @@ impl Database {
             connection,
             deleted_messages: HashSet::new(),
         })
+    }
+
+    pub(super) fn load_study_phrases(
+        &mut self,
+        legacy: &[FavoritePhrase],
+    ) -> StudyResult<Vec<FavoritePhrase>> {
+        if !legacy.is_empty() {
+            let transaction =
+                self.connection.transaction_with_behavior(TransactionBehavior::Immediate)?;
+            for phrase in legacy {
+                set_favorite(&transaction, phrase, true)?;
+            }
+            transaction.commit()?;
+        }
+        let mut query = self.connection.prepare(
+            "SELECT source_language, source_text, target_language, translated_text
+             FROM study_phrases ORDER BY id",
+        )?;
+        let rows = query.query_map([], |row| {
+            Ok(FavoritePhrase {
+                source_language: read_enum(row, 0)?,
+                source_text: row.get(1)?,
+                target_language: read_enum(row, 2)?,
+                translated_text: row.get(3)?,
+            })
+        })?;
+        Ok(rows.collect::<rusqlite::Result<Vec<_>>>()?)
+    }
+
+    pub(super) fn set_study_phrase(
+        &mut self,
+        phrase: &FavoritePhrase,
+        saved: bool,
+    ) -> StudyResult<()> {
+        set_favorite(&self.connection, phrase, saved)
     }
 
     pub(super) fn save_message(&mut self, input: &SaveMessageInput) -> StudyResult<()> {
@@ -173,7 +236,7 @@ impl Database {
             .filter(|text| !text.is_empty());
         let mut statement = self.connection.prepare(
             "SELECT id, substr(coalesce(corrected_source_text, source_text), 1, ?5),
-                source_language, target_language, created_at, translation_status
+                source_language, target_language, created_at, translation_status, source_text, translated_text
              FROM messages
              WHERE speaker = 'self'
                 AND (translation_status = 'ready') = ?1
@@ -202,6 +265,8 @@ impl Database {
                     target_language: read_enum(row, 3)?,
                     created_at: row.get(4)?,
                     translation_status: read_enum(row, 5)?,
+                    source_text: row.get(6)?,
+                    translated_text: row.get(7)?,
                 })
             },
         )?;

@@ -5,6 +5,7 @@ import type { SpeechLanguageCode } from "@/common/data/speechLanguages";
 import { TranslationBubble } from "./TranslationBubble";
 import { useTranslationStore } from "./translationStore";
 import { useTranslation } from "./useTranslation";
+import { favoriteKey } from "./translationFavorites";
 
 type Props = {
   sourceLanguage: SpeechLanguageCode;
@@ -57,13 +58,17 @@ export function Translation({ sourceLanguage, targetLanguage, interimText }: Pro
   }, [segments, sourceLanguage, targetLanguage, setTranslation, setTranslationFailed, mutateAsync]);
 
   return (
-    <div ref={scrollRef} className="mx-auto flex min-h-0 w-100 max-w-full flex-1 flex-col-reverse overflow-y-auto scrollbar-thin rounded-2xl p-4">
-      <div className="flex min-h-full shrink-0 flex-col justify-end gap-4">
-        {!segments.length && !interimText && <p className="my-auto text-center text-sm text-muted-foreground">{labels.placeholder}</p>}
-        {segments.map((segment) => (
-          <TranslationBubble key={segment.id} segment={segment} languageCode={sourceLanguage} />
-        ))}
-        {interimText && <TranslationBubble interimText={interimText} languageCode={sourceLanguage} />}
+    <div className="mx-auto flex min-h-0 w-full max-w-xl flex-1 flex-col">
+      <div ref={scrollRef} className="flex min-h-0 flex-1 flex-col-reverse overflow-y-auto scrollbar-thin px-1 py-4 sm:px-3">
+        <div className="flex min-h-full shrink-0 flex-col justify-end gap-4">
+          {!segments.length && !interimText && (
+            <p className="my-auto text-center text-sm text-muted-foreground">{labels.placeholder}</p>
+          )}
+          {segments.map((segment) => (
+            <TranslationBubble key={favoriteKey(segment)} segment={segment} languageCode={sourceLanguage} />
+          ))}
+          {interimText && <TranslationBubble interimText={interimText} languageCode={sourceLanguage} />}
+        </div>
       </div>
     </div>
   );

@@ -387,6 +387,8 @@ pub fn run() {
             recorder::output_capture::transcribe_output_capture,
             recorder::output_capture::set_output_capture_playback,
             study::save_message,
+            study::load_study_phrases,
+            study::set_study_phrase,
             study::save_message_translation,
             study::mark_message_translation_failed,
             study::list_study_messages,

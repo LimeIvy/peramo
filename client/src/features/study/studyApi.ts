@@ -16,6 +16,8 @@ const pageSchema = z.object({
   items: z.array(z.object({
     id: messageId,
     sourcePreview: z.string(),
+    sourceText: z.string(),
+    translatedText: z.string().min(1),
     sourceLanguage: languageCode,
     targetLanguage: languageCode,
   })),
@@ -38,11 +40,7 @@ export async function listStudyMessages(input: {
   cursor: StudyCursor | null;
 }) {
   const response = await invoke<unknown>("list_study_messages", { input });
-  const page = pageSchema.parse(response);
-  return {
-    items: page.items.map(({ sourcePreview, ...item }) => ({ ...item, sourceText: sourcePreview })),
-    nextCursor: page.nextCursor,
-  };
+  return pageSchema.parse(response);
 }
 
 export async function getStudyMessage(id: string) {

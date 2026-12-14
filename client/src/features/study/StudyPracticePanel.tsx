@@ -6,9 +6,9 @@ import AppButton from "@/common/components/ui/button";
 import { speechLanguageName } from "@/common/data/speechLanguages";
 import type { StudyCandidate } from "./StudyCandidateRow";
 import { StudyLoadStatus, type StudyLoadState } from "./StudyLoadStatus";
+import { FavoritePhraseButton } from "@/features/translation/FavoritePhraseButton";
 
 export type StudyPhrase = StudyCandidate & {
-  translatedText: string;
   readings?: {
     language: string;
     spans: readonly { start: number; end: number; reading: string }[];
@@ -61,7 +61,10 @@ export function StudyPracticePanel({ phrase, audio, onBack, loadState }: StudyPr
       {phrase ? (
         <div className="space-y-5 rounded-button border border-button-border bg-button-surface p-5 sm:p-6">
           <div>
-            <p className="text-sm font-semibold text-button-text/75">{speechLanguageName(phrase.targetLanguage, locale)}</p>
+            <div className="flex items-center justify-between">
+              <p className="text-sm font-semibold text-button-text/75">{speechLanguageName(phrase.targetLanguage, locale)}</p>
+              <FavoritePhraseButton key={phrase.id} phrase={phrase} />
+            </div>
             <p lang={phrase.targetLanguage} className="mt-2 wrap-anywhere text-2xl leading-[1.9] font-bold sm:text-3xl">
               {renderTranslation(phrase)}
             </p>

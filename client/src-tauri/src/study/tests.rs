@@ -1,6 +1,34 @@
 use super::*;
 
 #[test]
+fn favorites_migrate_and_persist_independently_of_messages() {
+    let directory = tempfile::tempdir().unwrap();
+    let path = directory.path().join("study.sqlite3");
+    let old = rusqlite::Connection::open(&path).unwrap();
+    old.execute_batch(include_str!("schema.sql")).unwrap();
+    old.pragma_update(None, "user_version", 1).unwrap();
+    drop(old);
+
+    let phrase = FavoritePhrase {
+        source_language: SpeechLanguageCode::JaJp,
+        source_text: " 例文 ".to_owned(),
+        target_language: SpeechLanguageCode::EnUs,
+        translated_text: "Example".to_owned(),
+    };
+    let mut db = Database::open(&path).unwrap();
+    let imported = db.load_study_phrases(std::slice::from_ref(&phrase)).unwrap();
+    assert_eq!(imported.len(), 1);
+    assert_eq!(imported[0].source_text, "例文");
+    db.set_study_phrase(&phrase, true).unwrap();
+    drop(db);
+
+    let mut db = Database::open(&path).unwrap();
+    assert_eq!(db.load_study_phrases(&[]).unwrap().len(), 1);
+    db.set_study_phrase(&phrase, false).unwrap();
+    assert!(db.load_study_phrases(&[]).unwrap().is_empty());
+}
+
+#[test]
 fn practice_list_filters_and_paginates_saved_messages() {
     let directory = tempfile::tempdir().unwrap();
     let mut db = Database::open(&directory.path().join("study.sqlite3")).unwrap();
@@ -57,6 +85,11 @@ fn practice_list_filters_and_paginates_saved_messages() {
     let second = db.list_study_messages(&input).unwrap();
     assert_eq!(second.items.len(), 1);
     assert_eq!(second.items[0].source_preview, "修正後の原文");
+    assert_eq!(second.items[0].source_text, "会話の原文 0");
+    assert_eq!(
+        second.items[0].translated_text.as_deref(),
+        Some("Translated phrase 0")
+    );
     assert!(second.next_cursor.is_none());
     assert!(first.items.iter().all(|item| item.id != second.items[0].id));
 
