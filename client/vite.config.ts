@@ -17,10 +17,11 @@ const manifest = JSON.parse(readFileSync(new URL("./manifest.json", import.meta.
 
 // Tauri CLIが起動した場合のみ設定される環境変数
 const isTauri = Boolean(process.env.TAURI_ENV_PLATFORM);
+const isStorybook = process.env.STORYBOOK === "true";
 export default defineConfig({
   plugins: [react(), tailwindcss(),
   // PWAはブラウザ版のみ有効
-  ...(!isTauri ? [VitePWA({
+  ...(!isTauri && !isStorybook ? [VitePWA({
     registerType: "prompt",
     injectRegister: "script-defer",
     manifest,

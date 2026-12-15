@@ -7,6 +7,8 @@ import { useSpeech } from "@/features/tts/useSpeech";
 import { SpeechPlaybackQueue } from "@/features/tts/speechPlayback";
 import type { TranslationSegment } from "./translationStore";
 import { FavoritePhraseButton } from "./FavoritePhraseButton";
+import { MaskedTranslation } from "./MaskedTranslation";
+import { TranslationSourceHint } from "./TranslationSourceHint";
 import type { SpeechLanguageCode } from "@/common/data/speechLanguages";
 
 type TranslationBubbleProps = {
@@ -44,6 +46,22 @@ export function TranslationBubble({ segment, interimText, languageCode = "ja-JP"
   }, [segment, isSelf, translation, play]);
 
   if (!text) return null;
+  const maskWords = isSelf && !segment?.translationFailed && !segment?.maskPending
+    ? segment?.maskWords : undefined;
+  const sourceLanguage = segment?.languages?.sourceLanguage ?? languageCode;
+  const displayLanguage = segment?.maskPending || !translation ? locale : segment?.targetLanguage;
+  const displayText = segment?.translationFailed ? labels.failed
+    : segment?.maskPending ? labels.translating
+    : maskWords?.length && segment?.targetLanguage ? (
+      <MaskedTranslation
+        key={translation}
+        text={translation}
+        language={segment.targetLanguage}
+        words={maskWords}
+        revealLabel={labels.revealWord}
+        hideLabel={labels.hideWord}
+      />
+    ) : segment?.translation || labels.translating;
 
   return (
     <div className={isSelf ? "ml-auto flex w-full max-w-[90%] items-end justify-end gap-2" : "mr-auto flex w-full max-w-[90%] items-end justify-start gap-2"}>
@@ -54,11 +72,21 @@ export function TranslationBubble({ segment, interimText, languageCode = "ja-JP"
       )}
 
       <div className={isSelf ? "min-w-0 rounded-2xl rounded-br-sm border border-blue-100 bg-secondary px-4 py-3" : "min-w-0 rounded-2xl rounded-bl-sm border border-button-border bg-white px-4 py-3"}>
-        <p lang={segment?.languages?.sourceLanguage ?? languageCode} className="whitespace-pre-wrap text-sm leading-relaxed text-slate-600 wrap-anywhere">{text}</p>
+        <p lang={sourceLanguage} className="whitespace-pre-wrap text-sm leading-relaxed text-slate-600 wrap-anywhere">
+          {maskWords?.length && segment?.targetLanguage ? (
+            <TranslationSourceHint
+              text={text}
+              words={maskWords}
+              sourceLanguage={sourceLanguage}
+              targetLanguage={segment.targetLanguage}
+              hints={segment.sourceWordHints}
+            />
+          ) : text}
+        </p>
         {segment && (
           <div className="mt-1 flex flex-col items-start gap-2">
-            <p lang={translation ? segment.targetLanguage : locale} className="whitespace-pre-wrap text-lg font-bold leading-snug text-slate-900 wrap-anywhere">
-              {segment.translationFailed ? labels.failed : segment.translation || labels.translating}
+            <p lang={displayLanguage} className="whitespace-pre-wrap text-lg font-bold leading-snug text-slate-900 wrap-anywhere">
+              {displayText}
             </p>
             {translation && segment.targetLanguage && !segment.translationFailed && (
               <div className="flex w-full items-center justify-end">

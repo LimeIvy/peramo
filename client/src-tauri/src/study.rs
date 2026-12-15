@@ -423,7 +423,7 @@ pub(crate) async fn list_unindexed_study_messages(
 pub(crate) async fn save_message_words(
     app: AppHandle,
     input: SaveMessageWordsInput,
-) -> StudyResult<()> {
+) -> StudyResult<Vec<String>> {
     with_database(
         app,
         "save_message_words",

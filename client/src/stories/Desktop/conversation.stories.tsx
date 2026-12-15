@@ -36,6 +36,38 @@ type Story = StoryObj<typeof meta>;
 
 export const Default: Story = {};
 
+export const MaskedWords: Story = {
+  beforeEach: () => {
+    const previous = useTranslationStore.getState().segments;
+    useTranslationStore.setState({
+      segments: [{
+        id: -1,
+        createdAt: 1,
+        speaker: "self",
+        text: "また一緒に遊ぼう！",
+        translation: "Let's play together again.",
+        targetLanguage: "en-US",
+        languages: { sourceLanguage: "ja-JP", targetLanguage: "en-US" },
+        maskWords: ["play", "again"],
+        sourceWordHints: [{ start: 0, end: 2 }, { start: 5, end: 8 }],
+      }],
+    });
+    return () => useTranslationStore.setState({ segments: previous });
+  },
+  play: async ({ canvas, userEvent }) => {
+    const hidden = canvas.getAllByRole("button", { name: "隠れた単語を表示" });
+    await expect(hidden).toHaveLength(2);
+    await userEvent.click(hidden[0]);
+    await expect(canvas.getAllByRole("button", { name: "隠れた単語を表示" })).toHaveLength(1);
+    const revealed = canvas.getByRole("button", { name: "play · 単語を隠す" });
+    await expect(revealed).toHaveTextContent("play");
+    await expect(canvas.getByText("遊ぼう", { selector: "span" })).toHaveClass("underline");
+    await expect(canvas.getByText("遊ぼう", { selector: "span" }).closest("p")).not.toHaveClass("underline");
+    await userEvent.click(revealed);
+    await expect(canvas.getAllByRole("button", { name: "隠れた単語を表示" })).toHaveLength(2);
+  },
+};
+
 export const Favorites: Story = {
   beforeEach: () => {
     const previous = useTranslationStore.getState().segments;

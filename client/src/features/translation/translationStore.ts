@@ -1,6 +1,7 @@
 import { create } from "zustand";
 import type { SpeechLanguageCode } from "@/common/data/speechLanguages";
 import { startMessagePersistence } from "./translationPersistence";
+import type { SourceWordHint } from "./sourceWordHints";
 
 type TranslationLanguages = {
   sourceLanguage: SpeechLanguageCode;
@@ -14,6 +15,9 @@ export type TranslationSegment = {
   translation: string;
   targetLanguage?: SpeechLanguageCode;
   translationFailed?: boolean;
+  maskPending?: boolean;
+  maskWords?: readonly string[];
+  sourceWordHints?: readonly SourceWordHint[];
   speaker: "self" | "other";
   languages?: TranslationLanguages;
 };
@@ -50,14 +54,22 @@ export const useTranslationStore = create<TranslationStore>((set, get) => ({
     if (!segment || (segment.languages && (segment.languages.targetLanguage !== targetLanguage || segment.translation))) {
       return;
     }
+    const save = pendingSaves.get(id);
+    const maskPending = !!save && segment.speaker === "self";
     set((state) => ({
       segments: state.segments.map((item) =>
-        item.id === id ? { ...item, translation, targetLanguage, translationFailed: false } : item,
+        item.id === id ? { ...item, translation, targetLanguage, translationFailed: false, ...(maskPending && { maskPending }) } : item,
       ),
     }));
-    const save = pendingSaves.get(id);
     pendingSaves.delete(id);
-    void save?.saveTranslation(translation);
+    void save?.saveTranslation(translation).then((maskWords) => {
+      if (!maskPending || !get().segments.some((item) => item.id === id)) return;
+      set((state) => ({
+        segments: state.segments.map((item) =>
+          item.id === id ? { ...item, maskPending: false, maskWords } : item,
+        ),
+      }));
+    });
   },
   setTranslationFailed: (id) => {
     const segment = get().segments.find((item) => item.id === id);

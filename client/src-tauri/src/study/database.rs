@@ -322,7 +322,10 @@ impl Database {
         Ok(rows.collect::<rusqlite::Result<Vec<_>>>()?)
     }
 
-    pub(super) fn save_message_words(&mut self, input: &SaveMessageWordsInput) -> StudyResult<()> {
+    pub(super) fn save_message_words(
+        &mut self,
+        input: &SaveMessageWordsInput,
+    ) -> StudyResult<Vec<String>> {
         let id = self.active_message_id(&input.message_id)?;
         let words: BTreeSet<_> = input
             .words
@@ -341,26 +344,40 @@ impl Database {
         if stored.text.translated_text.as_deref() != Some(input.translated_text.as_str()) {
             return Err(StudyError::new(ErrorCode::StaleTranslation));
         }
-        if stored.counted_words.is_some() {
-            return Ok(());
+        if stored.counted_words.is_none() {
+            let json =
+                serde_json::to_string(&words).map_err(|_| StudyError::new(ErrorCode::Internal))?;
+            {
+                let mut increment = transaction.prepare(
+                    "INSERT INTO word_counts (language, word, count) VALUES (?1, ?2, 1)
+                     ON CONFLICT(language, word) DO UPDATE SET count = count + 1",
+                )?;
+                for word in &words {
+                    increment.execute(params![stored.language.as_str(), word])?;
+                }
+            }
+            transaction.execute(
+                "UPDATE messages SET counted_words = ?2 WHERE id = ?1",
+                params![id, json],
+            )?;
         }
-        let json =
-            serde_json::to_string(&words).map_err(|_| StudyError::new(ErrorCode::Internal))?;
+        let mut eligible = Vec::new();
         {
-            let mut increment = transaction.prepare(
-                "INSERT INTO word_counts (language, word, count) VALUES (?1, ?2, 1)
-                 ON CONFLICT(language, word) DO UPDATE SET count = count + 1",
+            let mut frequent = transaction.prepare(
+                "SELECT 1 FROM word_counts WHERE language = ?1 AND word = ?2 AND count >= 5",
             )?;
             for word in words {
-                increment.execute(params![stored.language.as_str(), word])?;
+                if frequent
+                    .query_row(params![stored.language.as_str(), word], |_| Ok(()))
+                    .optional()?
+                    .is_some()
+                {
+                    eligible.push(word.to_owned());
+                }
             }
         }
-        transaction.execute(
-            "UPDATE messages SET counted_words = ?2 WHERE id = ?1",
-            params![id, json],
-        )?;
         transaction.commit()?;
-        Ok(())
+        Ok(eligible)
     }
 
     pub(super) fn list_frequent_words(

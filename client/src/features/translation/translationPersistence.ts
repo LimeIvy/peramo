@@ -54,10 +54,13 @@ function logSaveFailure(command: string, error: unknown) {
   console.warn(`Conversation persistence (${command}): ${code}`);
 }
 
+export function segmentWords(text: string, language: SpeechLanguageCode) {
+  return new Intl.Segmenter(language, { granularity: "word" }).segment(text);
+}
+
 function splitWords(text: string, language: SpeechLanguageCode): string[] {
   const words = new Set<string>();
-  const segmenter = new Intl.Segmenter(language, { granularity: "word" });
-  for (const { segment, isWordLike } of segmenter.segment(text)) {
+  for (const { segment, isWordLike } of segmentWords(text, language)) {
     if (isWordLike) {
       words.add(segment.normalize("NFC"));
     }
@@ -87,7 +90,7 @@ export function startMessagePersistence(input: OriginalMessageInput) {
   const originalSaved = saveOriginal();
 
   return {
-    async saveTranslation(translatedText: string) {
+    async saveTranslation(translatedText: string): Promise<string[]> {
       try {
         const saved = await originalSaved;
         await invoke<void>("save_message_translation", {
@@ -101,21 +104,23 @@ export function startMessagePersistence(input: OriginalMessageInput) {
         });
       } catch (error) {
         logSaveFailure("save_message_translation", error);
-        return;
+        return [];
       }
 
-      if (original.speaker !== "self") return;
+      if (original.speaker !== "self") return [];
       try {
-        await invoke<void>("save_message_words", {
+        const eligible = await invoke<string[]>("save_message_words", {
           input: wordsSchema.parse({
             messageId: original.id,
             translatedText,
             words: splitWords(translatedText, original.targetLanguage),
           }),
         });
+        return eligible ?? [];
       } catch (error) {
         // The saved translation stays available to the unindexed-message API.
         logSaveFailure("save_message_words", error);
+        return [];
       }
     },
     async markTranslationFailed() {

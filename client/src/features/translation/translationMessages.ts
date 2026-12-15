@@ -1,6 +1,8 @@
 import { defineMessages } from "@/common/stores/uiLocaleStore";
 
 export const translationMessages = defineMessages({
+  hideWord: ["単語を隠す", "Hide word", "隐藏单词", "단어 숨기기", "Wort ausblenden", "Ocultar palabra", "Masquer le mot", "Nascondi parola", "Скрыть слово"],
+  revealWord: ["隠れた単語を表示", "Reveal hidden word", "显示隐藏的单词", "숨겨진 단어 표시", "Verborgenes Wort anzeigen", "Mostrar palabra oculta", "Afficher le mot masqué", "Mostra parola nascosta", "Показать скрытое слово"],
   favorite: ["お気に入りに保存", "Save to favorites", "添加到收藏", "즐겨찾기에 저장", "Zu Favoriten hinzufügen", "Guardar en favoritos", "Ajouter aux favoris", "Salva nei preferiti", "Сохранить в избранном"],
   favoriteFailed: ["お気に入りを更新できませんでした", "Could not update favorites", "无法更新收藏", "즐겨찾기를 업데이트하지 못했습니다", "Favoriten konnten nicht aktualisiert werden", "No se pudieron actualizar los favoritos", "Impossible de mettre à jour les favoris", "Impossibile aggiornare i preferiti", "Не удалось обновить избранное"],
   placeholder: ["翻訳結果がここに表示されます", "Translations will appear here", "翻译结果将显示在这里", "번역 결과가 여기에 표시됩니다", "Übersetzungen werden hier angezeigt", "Las traducciones aparecerán aquí", "Les traductions s’afficheront ici", "Le traduzioni appariranno qui", "Здесь появится перевод"],
