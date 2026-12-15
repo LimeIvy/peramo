@@ -27,6 +27,7 @@ export default function AppLayout() {
         "min-w-0 flex-1",
         fillsHeight && "flex flex-col",
         isConversation ? "overflow-hidden" : "overflow-y-auto",
+        !fillsHeight && "[scrollbar-gutter:stable]",
       )}>
         {busy && (
           <div className="m-4 rounded-button border border-button-border bg-button-surface p-4 shadow-secondary">

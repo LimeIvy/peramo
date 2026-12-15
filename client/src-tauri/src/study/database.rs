@@ -229,24 +229,41 @@ impl Database {
         if cursor_time.is_some_and(|time| !(0..=MAX_SAFE_INTEGER).contains(&time)) {
             return Err(StudyError::new(ErrorCode::InvalidInput));
         }
+        let created_from = input.created_from.unwrap_or(0);
+        let created_before = input.created_before.unwrap_or(MAX_SAFE_INTEGER + 1);
+        if !(0..created_before).contains(&created_from) || created_before > MAX_SAFE_INTEGER + 1 {
+            return Err(StudyError::new(ErrorCode::InvalidInput));
+        }
         let query = input
             .query
             .as_deref()
             .map(str::trim)
             .filter(|text| !text.is_empty());
-        let mut statement = self.connection.prepare(
+        let speaker_filter = if input.favorites_only {
+            "speaker IN ('self', 'other') AND EXISTS (
+                SELECT 1 FROM study_phrases AS favorite
+                WHERE favorite.source_language = messages.source_language
+                  AND favorite.target_language = messages.target_language
+                  AND favorite.source_text = trim(messages.source_text, char(9,10,11,12,13,32,160,12288))
+                  AND favorite.translated_text = trim(messages.translated_text, char(9,10,11,12,13,32,160,12288))
+            )"
+        } else {
+            "speaker = 'self'"
+        };
+        let mut statement = self.connection.prepare(&format!(
             "SELECT id, substr(coalesce(corrected_source_text, source_text), 1, ?5),
                 source_language, target_language, created_at, translation_status, source_text, translated_text
              FROM messages
-             WHERE speaker = 'self'
+             WHERE {speaker_filter}
                 AND (translation_status = 'ready') = ?1
                 AND (?2 IS NULL OR (created_at, id) < (?2, ?3))
                 AND (?4 IS NULL OR instr(lower(source_text), lower(?4)) > 0
                     OR instr(lower(corrected_source_text), lower(?4)) > 0
                     OR instr(lower(translated_text), lower(?4)) > 0)
                 AND (?6 IS NULL OR target_language = ?6)
+                AND created_at >= ?8 AND created_at < ?9
              ORDER BY created_at DESC, id DESC LIMIT ?7",
-        )?;
+        ))?;
         let rows = statement.query_map(
             params![
                 matches!(input.view, StudyMessageView::Practice),
@@ -255,7 +272,9 @@ impl Database {
                 query,
                 PREVIEW_LENGTH,
                 input.target_language.map(SpeechLanguageCode::as_str),
-                PAGE_SIZE + 1
+                PAGE_SIZE + 1,
+                created_from,
+                created_before,
             ],
             |row| {
                 Ok(StudyMessageSummary {

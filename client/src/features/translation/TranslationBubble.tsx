@@ -71,7 +71,7 @@ export function TranslationBubble({ segment, interimText, languageCode = "ja-JP"
         </time>
       )}
 
-      <div className={isSelf ? "min-w-0 rounded-2xl rounded-br-sm border border-blue-100 bg-secondary px-4 py-3" : "min-w-0 rounded-2xl rounded-bl-sm border border-button-border bg-white px-4 py-3"}>
+      <div className={isSelf ? "min-w-0 rounded-button rounded-br-sm border border-button-text/15 bg-primary/15 px-4 py-3 shadow-secondary" : "min-w-0 rounded-button rounded-bl-sm border border-button-border bg-button-surface px-4 py-3 shadow-secondary"}>
         <p lang={sourceLanguage} className="whitespace-pre-wrap text-sm leading-relaxed text-slate-600 wrap-anywhere">
           {maskWords?.length && segment?.targetLanguage ? (
             <TranslationSourceHint

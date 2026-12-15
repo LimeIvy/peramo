@@ -29,6 +29,7 @@
   --shadow-secondary:
     0 3px 0 var(--button-border),
     0 5px 10px -3px color-mix(in srgb, var(--button-border) 70%, transparent);
+  --shadow-conversation-action: 0 4px 0 var(--conversation-action-edge, var(--button-border));
 }
 
 :root {

@@ -231,16 +231,16 @@ export const TypedTranslation: Story = {
     await expect(initialHeight).toBe(parseFloat(getComputedStyle(field).lineHeight));
     await expect(send).toBeDisabled();
     await userEvent.type(field, "   ");
-    await userEvent.keyboard("{Control>}{Enter}{/Control}");
+    await userEvent.keyboard("{Enter}");
     await expect(useTranslationStore.getState().segments).toHaveLength(0);
     await userEvent.clear(field);
 
     const source = "駅までお願いします。\nこちらで待ちます。\nまた後で。";
-    await userEvent.type(field, source.replaceAll("\n", "{Enter}"));
+    await userEvent.type(field, source.replaceAll("\n", "{Shift>}{Enter}{/Shift}"));
     await expect(field).toHaveValue(source);
     await expect(field.offsetHeight).toBeGreaterThan(initialHeight);
     await expect(field.scrollHeight).toBe(field.clientHeight);
-    await fireEvent.keyDown(field, { key: "Enter", ctrlKey: true, isComposing: true });
+    await fireEvent.keyDown(field, { key: "Enter", isComposing: true });
     await expect(useTranslationStore.getState().segments).toHaveLength(0);
     await userEvent.click(send);
     await expect(await canvas.findByText("Translation ready")).toBeVisible();
@@ -255,7 +255,7 @@ export const TypedTranslation: Story = {
     });
 
     await userEvent.type(field, "もう一度お願いします。");
-    await userEvent.keyboard("{Control>}{Enter}{/Control}");
+    await userEvent.keyboard("{Enter}");
     await expect(await canvas.findByText("もう一度お願いします。")).toBeVisible();
     await expect(field).toHaveValue("");
   },

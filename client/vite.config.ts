@@ -26,7 +26,7 @@ export default defineConfig({
     injectRegister: "script-defer",
     manifest,
     manifestFilename: "manifest.json",
-    includeAssets: ["favicon.svg", "icon512_maskable.png", "icon512_rounded.png"],
+    includeAssets: ["icon512_maskable.png", "peramo-icon.png"],
     workbox: {
       globPatterns: ["**/*.{js,css,html,svg,png,woff2}"],
       cleanupOutdatedCaches: true,

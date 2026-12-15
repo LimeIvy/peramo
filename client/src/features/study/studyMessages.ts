@@ -1,6 +1,9 @@
 import { defineMessages } from "@/common/stores/uiLocaleStore";
 
 export const studyMessages = defineMessages({
+  favoritesOnly: ["お気に入りのみ", "Favorites only", "仅显示收藏", "즐겨찾기만 표시", "Nur Favoriten", "Solo favoritos", "Favoris uniquement", "Solo preferiti", "Только избранное"],
+  todayOnly: ["今日の文章のみ", "Today’s phrases only", "仅显示今天的句子", "오늘의 문장만 표시", "Nur heutige Sätze", "Solo frases de hoy", "Phrases du jour uniquement", "Solo frasi di oggi", "Только сегодняшние фразы"],
+  noFavorites: ["お気に入りに保存した文章はありません", "No favorite phrases yet", "还没有收藏的句子", "저장한 즐겨찾기 문장이 없습니다", "Noch keine gespeicherten Favoriten", "Todavía no hay frases favoritas", "Aucune phrase favorite pour le moment", "Nessuna frase nei preferiti", "Избранных фраз пока нет"],
   title: ["学習", "Study", "学习", "학습", "Lernen", "Estudio", "Étude", "Studio", "Обучение"],
   practice: ["発音練習", "Pronunciation practice", "发音练习", "발음 연습", "Aussprache üben", "Práctica de pronunciación", "Exercice de prononciation", "Esercizi di pronuncia", "Тренировка произношения"],
   desktopOnly: ["保存した会話はデスクトップ版で表示できます。", "Open the desktop app to view saved conversations.", "请在桌面应用中查看已保存的对话。", "저장한 대화는 데스크톱 앱에서 볼 수 있습니다.", "Gespeicherte Gespräche sind in der Desktop-App verfügbar.", "Abre la aplicación de escritorio para ver las conversaciones guardadas.", "Ouvrez l’application de bureau pour consulter les conversations enregistrées.", "Apri l’app desktop per vedere le conversazioni salvate.", "Сохранённые беседы можно посмотреть в приложении для компьютера."],

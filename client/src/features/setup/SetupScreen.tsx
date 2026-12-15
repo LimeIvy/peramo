@@ -5,6 +5,9 @@ import { cn } from "@/common/lib/utils";
 import UiLanguageSelect from "@/features/settings/UiLanguageSelect";
 import { defineMessages, type UiLocale } from "@/common/stores/uiLocaleStore";
 import { setupModels, type SetupModel, type SetupModels } from "./initialSetup";
+import { getReleaseFeatures, releaseChannel as defaultReleaseChannel, type ReleaseChannel } from "@/app/releaseFeatures";
+import SpeechProviderPicker from "@/features/tts/SpeechProviderPicker";
+import type { TtsProvider } from "@/features/tts/ttsStore";
 
 const text = defineMessages({
   title: [
@@ -72,13 +75,20 @@ const modelNames = { translation: "PLaMo 3 Translate 0.8B", whisper: "Whisper", 
 
 type SetupScreenProps = {
   locale: UiLocale;
+  version?: string;
+  releaseChannel?: ReleaseChannel;
+  provider?: TtsProvider;
+  onProviderChange?: (provider: TtsProvider) => void;
   onLocaleChange?: (locale: UiLocale) => void;
   models: SetupModels;
   onRetry: (model: SetupModel) => void;
   onContinue: () => void;
 };
 
-export default function SetupScreen({ locale, onLocaleChange, models, onRetry, onContinue }: SetupScreenProps) {
+export default function SetupScreen({
+  locale, version, releaseChannel = defaultReleaseChannel, provider = "zonos3", onProviderChange,
+  onLocaleChange, models, onRetry, onContinue,
+}: SetupScreenProps) {
   const labels = text[locale];
   const ready = setupModels.every((model) => models[model].status === "ready");
 
@@ -87,8 +97,15 @@ export default function SetupScreen({ locale, onLocaleChange, models, onRetry, o
       <div className="mx-auto max-w-2xl space-y-6">
         <header className="space-y-2">
           <div className="flex flex-wrap items-center justify-between gap-3">
-            <h1 className="text-2xl font-black tracking-tight">{labels.title}</h1>
-            {onLocaleChange && <UiLanguageSelect locale={locale} onLocaleChange={onLocaleChange} />}
+            <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
+              <h1 className="text-2xl font-black tracking-tight">{labels.title}</h1>
+              {version && <span className="text-sm font-medium text-button-text/65">v{version}</span>}
+            </div>
+            {onLocaleChange && (
+              <div className="space-y-1.5">
+                <UiLanguageSelect locale={locale} onLocaleChange={onLocaleChange} labelType="appLanguage" showLabel />
+              </div>
+            )}
           </div>
           <p className="text-sm text-slate-600">{labels.description}</p>
         </header>
@@ -154,6 +171,15 @@ export default function SetupScreen({ locale, onLocaleChange, models, onRetry, o
             );
           })}
         </ul>
+
+        {getReleaseFeatures(releaseChannel).cloudSpeech && onProviderChange && (
+          <SpeechProviderPicker
+            locale={locale}
+            provider={provider}
+            onProviderChange={onProviderChange}
+            releaseChannel={releaseChannel}
+          />
+        )}
 
         <div className="flex justify-end">
           <AppButton isDisabled={!ready} onPress={onContinue}>{labels.continue}</AppButton>

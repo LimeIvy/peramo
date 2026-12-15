@@ -2,6 +2,9 @@ import { invoke, isTauri } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { create } from "zustand";
 import { prepareWhisper, useLocalStartup } from "@/app/localStartup";
+import { speechLanguages } from "@/common/data/speechLanguages";
+import { useUiLocaleStore } from "@/common/stores/uiLocaleStore";
+import { useLanguageStore } from "@/features/translation/languageStore";
 
 const SETUP_KEY = "peramo-initial-models-v2";
 const completedV1 = typeof localStorage !== "undefined" && localStorage.getItem("peramo-initial-models-v1") === "done";
@@ -77,8 +80,19 @@ export async function installInitialModel(model: SetupModel) {
 }
 
 export function completeInitialSetup() {
-  const { models } = useInitialSetup.getState();
-  if (!setupModels.every((model) => models[model].status === "ready")) return;
+  const { completed, models } = useInitialSetup.getState();
+  if (completed || !setupModels.every((model) => models[model].status === "ready")) return;
+
+  const { locale } = useUiLocaleStore.getState();
+  const sourceLanguage = speechLanguages.find(({ code }) => code.startsWith(`${locale}-`))?.code;
+  if (sourceLanguage) {
+    const { targetLanguage } = useLanguageStore.getState();
+    const fallbackTarget = sourceLanguage === "en-US" ? "ja-JP" : "en-US";
+    useLanguageStore.setState({
+      sourceLanguage,
+      targetLanguage: sourceLanguage === targetLanguage ? fallbackTarget : targetLanguage,
+    });
+  }
 
   localStorage.setItem(SETUP_KEY, "done");
   useInitialSetup.setState({ completed: true });

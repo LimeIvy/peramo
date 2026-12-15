@@ -1,6 +1,6 @@
 import { useUiLocaleStore } from "@/common/stores/uiLocaleStore";
 import { studyMessages } from "./studyMessages";
-import { Search, SlidersHorizontal } from "lucide-react";
+import { CalendarDays, Search, SlidersHorizontal, Star } from "lucide-react";
 import { useState } from "react";
 import LanguageSelect from "@/common/components/LanguageSelect";
 import AppButton from "@/common/components/ui/button";
@@ -22,6 +22,10 @@ export type StudyCandidateListProps = {
   hasMore: boolean;
   loadState?: StudyLoadState;
   isLoadingMore?: boolean;
+  favoritesOnly?: boolean;
+  onFavoritesOnlyChange?: (enabled: boolean) => void;
+  todayOnly?: boolean;
+  onTodayOnlyChange?: (enabled: boolean) => void;
   onQueryChange: (query: string) => void;
   onFiltersChange: (filters: StudyCandidateFilters) => void;
   onSelect: (id: string) => void;
@@ -29,7 +33,9 @@ export type StudyCandidateListProps = {
 };
 
 export function StudyCandidateList({
-  candidates, query, filters, hasMore, loadState, isLoadingMore, onQueryChange, onFiltersChange, onSelect, onLoadMore,
+  candidates, query, filters, hasMore, loadState, isLoadingMore,
+  favoritesOnly, onFavoritesOnlyChange, todayOnly, onTodayOnlyChange,
+  onQueryChange, onFiltersChange, onSelect, onLoadMore,
 }: StudyCandidateListProps) {
   const locale = useUiLocaleStore((state) => state.locale);
   const labels = studyMessages[locale];
@@ -91,6 +97,33 @@ export function StudyCandidateList({
         />
       </label>
 
+      {(onFavoritesOnlyChange || onTodayOnlyChange) && (
+        <div className="flex flex-wrap items-center gap-2">
+          {onFavoritesOnlyChange && (
+            <AppButton
+              variant="secondary"
+              aria-pressed={!!favoritesOnly}
+              onPress={() => onFavoritesOnlyChange(!favoritesOnly)}
+              className="min-h-10 gap-2 px-3 text-sm aria-pressed:border-primary-shadow/40 aria-pressed:bg-secondary"
+            >
+              <Star aria-hidden="true" className={favoritesOnly ? "size-4 fill-yellow-300 text-yellow-700" : "size-4"} />
+              {labels.favoritesOnly}
+            </AppButton>
+          )}
+          {onTodayOnlyChange && (
+            <AppButton
+              variant="secondary"
+              aria-pressed={!!todayOnly}
+              onPress={() => onTodayOnlyChange(!todayOnly)}
+              className="min-h-10 gap-2 px-3 text-sm aria-pressed:border-primary-shadow/40 aria-pressed:bg-secondary"
+            >
+              <CalendarDays aria-hidden="true" className="size-4" />
+              {labels.todayOnly}
+            </AppButton>
+          )}
+        </div>
+      )}
+
       {candidates.length > 0 ? (
         <ul aria-label={labels.candidates} className="space-y-2.5">
           {candidates.map((candidate) => (
@@ -99,7 +132,7 @@ export function StudyCandidateList({
         </ul>
       ) : !loadState && (
         <p role="status" className="rounded-button border border-button-border bg-button-surface p-5 text-sm">
-          {query.trim() || targetLanguage ? labels.noResults : labels.empty}
+          {query.trim() || targetLanguage || todayOnly ? labels.noResults : favoritesOnly ? labels.noFavorites : labels.empty}
         </p>
       )}
 

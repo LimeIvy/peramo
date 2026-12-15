@@ -30,24 +30,12 @@ export default function Stepper({
 
   const labels = useUiMessages();
   const shouldReduceMotion = useReducedMotion();
-  const isComplete = activeStep === steps;
   const transition = shouldReduceMotion
     ? { duration: 0 }
     : { type: "spring" as const, stiffness: 260, damping: 28 };
 
   return (
-    <motion.nav
-      aria-hidden={isComplete}
-      aria-label={labels.progress}
-      animate={{ opacity: isComplete ? 0 : 1 }}
-      className={className}
-      initial={false}
-      style={{ pointerEvents: isComplete ? "none" : undefined }}
-      transition={{
-        duration: isComplete ? (shouldReduceMotion ? 0.15 : 0.35) : 0.2,
-        delay: isComplete ? (shouldReduceMotion ? 0.15 : 0.75) : 0,
-      }}
-    >
+    <nav aria-label={labels.progress} className={className}>
       <ol className="flex w-[150%] items-start">
         {Array.from({ length: steps }, (_, index) => {
           const isCompleted = index < activeStep;
@@ -122,6 +110,6 @@ export default function Stepper({
           );
         })}
       </ol>
-    </motion.nav>
+    </nav>
   );
 }

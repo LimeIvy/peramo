@@ -1,5 +1,6 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { useState, type ComponentProps } from "react";
+import { expect } from "storybook/test";
 import WhisperModelList from "@/features/stt/WhisperModelList";
 
 const models = [
@@ -20,6 +21,14 @@ export default meta;
 type Story = StoryObj<typeof meta>;
 
 export const Available: Story = {};
+
+export const Refreshing: Story = {
+  args: { isLoading: true },
+  play: async ({ canvas }) => {
+    await expect(canvas.getByText("Whisper Small")).toBeVisible();
+    await expect(canvas.queryByText("モデル一覧を読み込み中…")).not.toBeInTheDocument();
+  },
+};
 
 export const Downloading: Story = {
   args: {

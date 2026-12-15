@@ -1,11 +1,15 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { useState } from "react";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { clearMocks, mockIPC } from "@tauri-apps/api/mocks";
 import { expect, screen, waitFor, within } from "storybook/test";
 import { getSpeechLanguage } from "@/common/data/speechLanguages";
 import { StudyAudioControls, type StudyAudioPhase } from "@/features/study/StudyAudioControls";
 import type { StudyCandidateFilters } from "@/features/study/StudyCandidateList";
 import type { StudyPhrase } from "@/features/study/StudyPracticePanel";
 import { StudyScreen } from "@/features/study/StudyScreen";
+import Study from "@/features/study/Study";
+import { useTranslationFavorites } from "@/features/translation/translationFavorites";
 import { chinesePhrase, japanesePhrase, koreanPhrase } from "./study-fixtures";
 
 const pageSize = 20;
@@ -109,6 +113,78 @@ export default meta;
 type Story = StoryObj;
 
 export const Browse: Story = { render: () => <StudyExample /> };
+
+const favoritesQueryClient = new QueryClient();
+
+export const FavoritesOnly: Story = {
+  beforeEach: () => {
+    const previous = useTranslationFavorites.getState().favorites;
+    useTranslationFavorites.setState({ favorites: [koreanPhrase, chinesePhrase] });
+    return () => useTranslationFavorites.setState({ favorites: previous });
+  },
+  render: () => (
+    <QueryClientProvider client={favoritesQueryClient}><Study /></QueryClientProvider>
+  ),
+  play: async ({ canvas, userEvent }) => {
+    const toggle = canvas.getByRole("button", { name: "お気に入りのみ" });
+    await userEvent.click(toggle);
+    await expect(toggle).toHaveAttribute("aria-pressed", "true");
+    await expect(await canvas.findAllByRole("listitem")).toHaveLength(2);
+
+    const search = canvas.getByRole("searchbox", { name: "候補を検索" });
+    await userEvent.type(search, "ご飯");
+    await expect(canvas.getAllByRole("listitem")).toHaveLength(1);
+    await userEvent.click(canvas.getByRole("button", { name: /また一緒にご飯に行こうね/ }));
+    await expect(canvas.getByRole("heading", { name: "発音練習" })).toBeVisible();
+    await userEvent.click(canvas.getByRole("button", { name: "会話候補へ戻る" }));
+    await expect(toggle).toHaveAttribute("aria-pressed", "true");
+    await userEvent.clear(search);
+  },
+};
+
+export const TodayOnly: Story = {
+  beforeEach: () => {
+    const runtime = globalThis as typeof globalThis & { isTauri?: boolean };
+    const previous = runtime.isTauri;
+    const previousFavorites = useTranslationFavorites.getState().favorites;
+    runtime.isTauri = true;
+    useTranslationFavorites.setState({ favorites: [koreanPhrase] });
+    const items = [koreanPhrase, chinesePhrase].map((phrase, index) => ({
+      ...phrase,
+      id: `00000000-0000-4000-8000-00000000000${index}`,
+      sourcePreview: phrase.sourceText,
+    }));
+    mockIPC((command, args) => {
+      if (command !== "list_study_messages") return;
+      const { input } = args as { input: { createdFrom?: number; favoritesOnly?: boolean } };
+      return {
+        items: input.favoritesOnly ? items.slice(0, 1) : input.createdFrom ? items.slice(0, 1) : items,
+        nextCursor: null,
+      };
+    });
+    return () => {
+      clearMocks();
+      runtime.isTauri = previous;
+      useTranslationFavorites.setState({ favorites: previousFavorites });
+      favoritesQueryClient.clear();
+    };
+  },
+  render: () => (
+    <QueryClientProvider client={favoritesQueryClient}><Study /></QueryClientProvider>
+  ),
+  play: async ({ canvas, userEvent }) => {
+    await expect(await canvas.findAllByRole("listitem")).toHaveLength(2);
+    const today = canvas.getByRole("button", { name: "今日の文章のみ" });
+    await userEvent.click(today);
+    await waitFor(() => expect(canvas.getAllByRole("listitem")).toHaveLength(1));
+    const favorite = canvas.getByRole("button", { name: "お気に入りのみ" });
+    await userEvent.click(favorite);
+    await expect(today).toHaveAttribute("aria-pressed", "true");
+    await expect(favorite).toHaveAttribute("aria-pressed", "true");
+    await expect(favorite.querySelector("svg")).toHaveClass("fill-yellow-300");
+    await expect(await canvas.findByRole("listitem")).toBeVisible();
+  },
+};
 
 export const Practice: Story = { render: () => <StudyExample initialPhrase={chinesePhrase} /> };
 

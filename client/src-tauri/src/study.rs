@@ -198,6 +198,10 @@ pub(crate) struct ListStudyMessagesInput {
     query: Option<String>,
     target_language: Option<SpeechLanguageCode>,
     cursor: Option<StudyCursor>,
+    created_from: Option<i64>,
+    created_before: Option<i64>,
+    #[serde(default)]
+    favorites_only: bool,
 }
 
 #[derive(Debug, Serialize)]

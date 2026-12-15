@@ -30,7 +30,7 @@ export function StudyScreen({ practice, onSelect, ...list }: StudyScreenProps) {
   }, [isPracticing]);
 
   return (
-    <div ref={scrollArea} className="h-full min-h-0 flex-1 overflow-y-auto bg-button-muted text-button-text">
+    <div ref={scrollArea} className="h-full min-h-0 flex-1 overflow-y-auto bg-button-muted text-button-text [scrollbar-gutter:stable]">
       <div className="mx-auto max-w-2xl px-4 pt-6 pb-8 sm:px-6 sm:pt-8">
         <h1 className="mb-5 text-2xl font-bold sm:text-3xl">{labels.title}</h1>
         <div hidden={isPracticing}>

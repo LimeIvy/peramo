@@ -25,14 +25,15 @@ export default function Sidebar({ inert = false }: { inert?: boolean }) {
 
   return (
     <aside inert={inert} lang={locale} className="w-52 shrink-0 overflow-y-auto border-r border-[#DDEBE8] bg-white p-4 [&:lang(de)]:w-60 [&:lang(it)]:w-60">
-      <div className="flex items-center justify-center gap-2 mt-2 mb-8">
+      <h1 className="mt-2 mb-8 flex h-12 items-center justify-center">
         <img
-          alt=""
-          className="h-12 w-12 rounded-full ml-1"
-          src={`/icon512_maskable.png`}
+          alt="Peramo"
+          className="h-auto w-40 max-w-full"
+          src="/peramo-wordmark.png"
+          width={536}
+          height={145}
         />
-        <h1 className="text-3xl font-bold">Peramo</h1>
-      </div>
+      </h1>
 
       <nav>
         <Tabs

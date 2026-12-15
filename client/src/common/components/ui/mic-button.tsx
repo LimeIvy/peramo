@@ -1,12 +1,13 @@
 import { useUiMessages } from "@/common/data/uiMessages";
-import { Button, Spinner, type ButtonProps } from "@heroui/react";
+import { Spinner } from "@heroui/react";
 import { AudioLines, Square } from "lucide-react";
 import { useState } from "react";
 import { AnimatePresence, motion } from "motion/react";
 
 import { cn } from "@/common/lib/utils";
+import AppButton, { type AppButtonProps } from "./button";
 
-type MicButtonProps = Omit<ButtonProps, "children" | "onPress"> & {
+type MicButtonProps = Omit<AppButtonProps, "children" | "onPress"> & {
   isLoading?: boolean;
   isRecording?: boolean;
   onRecordingChange?: (isRecording: boolean) => void;
@@ -30,13 +31,13 @@ export default function MicButton({
 
   const labels = useUiMessages();
   return (
-    <Button
+    <AppButton
       {...props}
       isIconOnly
       isDisabled={isLoading || props.isDisabled}
       variant="primary"
       className={cn(
-        "aspect-square h-14 min-h-14 max-h-14 w-14 min-w-14 max-w-14 rounded-full border-0 bg-primary p-0 text-button-surface shadow-none outline-none ring-0 hover:bg-primary-hover",
+        "size-14 min-w-14 rounded-full p-0 shadow-conversation-action! disabled:shadow-none! [--conversation-action-edge:var(--primary-shadow)]",
         props.className,
       )}
       aria-label={isRecording ? labels.stopRecording : labels.startRecording}
@@ -60,8 +61,8 @@ export default function MicButton({
               >
                 <Square
                   aria-hidden="true"
-                  size={36}
-                  style={{ width: 28, height: 28 }}
+                  size={22}
+                  style={{ width: 22, height: 22 }}
                   strokeWidth={2}
                   fill="currentColor"
                 />
@@ -77,8 +78,8 @@ export default function MicButton({
               >
                 <AudioLines
                   aria-hidden="true"
-                  size={40}
-                  style={{ width: 32, height: 32 }}
+                  size={26}
+                  style={{ width: 26, height: 26 }}
                   strokeWidth={2}
                 />
               </motion.span>
@@ -86,6 +87,6 @@ export default function MicButton({
           </AnimatePresence>
         </span>
       )}
-    </Button>
+    </AppButton>
   );
 }

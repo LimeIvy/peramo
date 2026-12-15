@@ -105,7 +105,7 @@ export default function Mic({ language }: MicProps) {
   };
 
   return (
-    <div className="relative shrink-0">
+    <div className="relative flex shrink-0">
       <MicButton
         type="button"
         isLoading={recordingStatus === "starting" || recordingStatus === "transcribing"}

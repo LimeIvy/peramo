@@ -2,7 +2,7 @@ import { uiMessages } from "@/common/data/uiMessages";
 import { useUiLocaleStore } from "@/common/stores/uiLocaleStore";
 import { invoke, isTauri } from "@tauri-apps/api/core";
 import { create } from "zustand";
-import { useWhisperModelSelection } from "@/features/stt/whisperModelStore";
+import { useWhisperModelSelection, useWhisperModelStore } from "@/features/stt/whisperModelStore";
 import { useTtsStore } from "@/features/tts/ttsStore";
 import { applyZonosProvider } from "@/features/tts/zonosRuntime";
 
@@ -67,6 +67,7 @@ export function initializeLocalRuntime() {
   });
 
   void prepareTranslation();
+  void useWhisperModelStore.getState().loadModels();
   if (useLocalStartup.getState().whisper.status !== "ready") void prepareWhisper();
   void applyZonosProvider(useTtsStore.getState().provider);
 }

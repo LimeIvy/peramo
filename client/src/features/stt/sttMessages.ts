@@ -2,7 +2,6 @@ import { defineMessages } from "@/common/stores/uiLocaleStore";
 
 export const sttMessages = defineMessages({
   models: ["Whisperモデル", "Whisper models", "Whisper 模型", "Whisper 모델", "Whisper-Modelle", "Modelos de Whisper", "Modèles Whisper", "Modelli Whisper", "Модели Whisper"],
-  loading: ["モデル一覧を読み込み中…", "Loading models…", "正在加载模型列表…", "모델 목록 불러오는 중…", "Modellliste wird geladen…", "Cargando modelos…", "Chargement des modèles…", "Caricamento dei modelli…", "Загрузка списка моделей…"],
   reload: ["一覧を再取得", "Reload list", "重新加载列表", "목록 새로고침", "Liste neu laden", "Recargar lista", "Actualiser la liste", "Ricarica elenco", "Обновить список"],
   approximate: ["約", "About", "约", "약", "Ca.", "Aprox.", "Env.", "Circa", "Около"],
   download: ["ダウンロード", "Download", "下载", "다운로드", "Herunterladen", "Descargar", "Télécharger", "Scarica", "Скачать"],

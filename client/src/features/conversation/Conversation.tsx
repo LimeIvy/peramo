@@ -31,13 +31,13 @@ export default function Conversation() {
   const otherAudio = useOtherAudioCapture(targetLanguage, sourceLanguage, captureEnabled);
 
   return (
-    <div className="flex min-h-0 flex-1 flex-col overflow-hidden bg-slate-50">
-      <header className="z-10 w-full shrink-0 bg-white px-4 py-3 shadow-sm sm:px-6 sm:py-6 lg:px-12">
+    <div className="flex min-h-0 flex-1 flex-col overflow-hidden bg-button-muted text-button-text">
+      <header className="z-10 w-full shrink-0 border-b border-button-border bg-button-surface px-4 py-3 shadow-secondary sm:px-6 sm:py-6 lg:px-12">
         <div className="mx-auto grid w-full max-w-md grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)_auto] items-center gap-2 sm:gap-4">
           <LanguageSelect value={sourceLanguage} onChange={setSourceLanguage} />
 
           <span aria-hidden="true">
-              <ArrowRightLeft className="h-5 w-5 text-gray-500 sm:h-6 sm:w-6" />
+              <ArrowRightLeft className="h-5 w-5 text-button-text/70 sm:h-6 sm:w-6" />
           </span>
 
           <LanguageSelect value={targetLanguage} onChange={setTargetLanguage} />
@@ -67,7 +67,7 @@ export default function Conversation() {
         )}
       </div>
 
-      <footer className="z-10 w-full shrink-0 border-t bg-white px-3 py-3 shadow-sm sm:px-6 sm:py-4">
+      <footer className="z-10 w-full shrink-0 border-t border-button-border bg-button-surface px-3 pt-3 pb-5 sm:px-6 sm:pt-4">
         <ConversationComposer sourceLanguage={sourceLanguage} targetLanguage={targetLanguage} />
       </footer>
     </div>

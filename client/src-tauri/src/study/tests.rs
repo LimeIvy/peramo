@@ -146,4 +146,23 @@ fn practice_list_filters_and_paginates_saved_messages() {
     let chinese = db.list_study_messages(&input).unwrap();
     assert_eq!(chinese.items.len(), 1);
     assert_eq!(chinese.items[0].target_language, SpeechLanguageCode::ZhCn);
+
+    db.set_study_phrase(
+        &FavoritePhrase {
+            source_language: SpeechLanguageCode::JaJp,
+            source_text: "会話の原文 22".to_owned(),
+            target_language: SpeechLanguageCode::ZhCn,
+            translated_text: "Translated phrase 22".to_owned(),
+        },
+        true,
+    ).unwrap();
+    input.favorites_only = true;
+    input.created_from = Some(1000);
+    input.created_before = Some(1001);
+    let saved = db.list_study_messages(&input).unwrap();
+    assert_eq!(saved.items.len(), 1);
+    assert_eq!(saved.items[0].source_text, "会話の原文 22");
+    input.created_from = Some(999);
+    input.created_before = Some(1000);
+    assert!(db.list_study_messages(&input).unwrap().items.is_empty());
 }

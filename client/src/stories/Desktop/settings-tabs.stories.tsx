@@ -2,7 +2,7 @@ import { composeStory, type Meta, type StoryObj } from "@storybook/react-vite";
 import { useState } from "react";
 import { expect } from "storybook/test";
 import { MemoryRouter } from "react-router-dom";
-import { releaseFeatures } from "@/app/releaseFeatures";
+import { getReleaseFeatures, releaseChannels, type ReleaseChannel } from "@/app/releaseFeatures";
 import MicSelect from "@/common/components/MicSelect";
 import { useUiLocaleStore, type UiLocale } from "@/common/stores/uiLocaleStore";
 import SettingsScreen from "@/features/settings/SettingsScreen";
@@ -31,29 +31,36 @@ function DeviceExample({ locale }: { locale: UiLocale }) {
   return <MicSelect devices={devices} value={deviceId} onChange={setDeviceId} fullWidth />;
 }
 
-function SettingsExample({ defaultSelectedKey, zonos, update, showTerms, hasVoiceProfiles }: {
+function SettingsExample({
+  defaultSelectedKey, zonos, update, showTerms, hasVoiceProfiles,
+  releaseChannel = "beta", version = "0.1.0-beta.11",
+}: {
   defaultSelectedKey?: SettingsSection;
   zonos?: ZonosRuntimeStatus;
   update?: UpdateStatus;
   showTerms?: boolean;
   hasVoiceProfiles?: boolean;
+  releaseChannel?: ReleaseChannel;
+  version?: string;
 }) {
   const { locale, setLocale } = useUiLocaleStore();
   const [provider, setProvider] = useState<TtsProvider>("zonos3");
+  const effectiveProvider = getReleaseFeatures(releaseChannel).cloudSpeech ? provider : "zonos3";
 
   return (
     <main className="min-h-screen bg-button-muted">
       <SettingsScreen
         locale={locale}
         onLocaleChange={setLocale}
-        provider={provider}
+        provider={effectiveProvider}
+        releaseChannel={releaseChannel}
         onProviderChange={setProvider}
         defaultSelectedKey={defaultSelectedKey}
         generalExtras={(
           <>
             <AlwaysOnTopSettings locale={locale} apply={() => Promise.resolve()} />
             {update && <AppUpdateSettings locale={locale} update={update} onCheck={() => {}} onInstall={() => {}} />}
-            <AppInformationSettings locale={locale} version="0.1.1" loadTerms={showTerms ? loadExampleTerms : loadNoTerms} />
+            <AppInformationSettings locale={locale} version={version} loadTerms={showTerms ? loadExampleTerms : loadNoTerms} />
           </>
         )}
         sampleOutputDevices={[
@@ -62,7 +69,7 @@ function SettingsExample({ defaultSelectedKey, zonos, update, showTerms, hasVoic
         ]}
         microphone={<DeviceExample locale={locale} />}
         transcription={<InstalledWhisperModels />}
-        speechExtras={zonos && provider === "zonos3" && (
+        speechExtras={zonos && effectiveProvider === "zonos3" && (
           <ZonosPreparation state={zonos} locale={locale} hasVoiceProfiles={hasVoiceProfiles} onRetry={() => {}} />
         )}
       />
@@ -74,6 +81,11 @@ const meta = {
   title: "Desktop/SettingsTabs",
   component: SettingsExample,
   parameters: { layout: "fullscreen" },
+  args: { releaseChannel: "beta", version: "0.1.0-beta.11" },
+  argTypes: {
+    releaseChannel: { control: "inline-radio", options: releaseChannels },
+    version: { control: "text" },
+  },
   decorators: [(Story) => <MemoryRouter><Story /></MemoryRouter>],
 } satisfies Meta<typeof SettingsExample>;
 
@@ -115,9 +127,9 @@ export const Speech: Story = {
 
 export const SpeechWithoutProfile: Story = {
   args: { defaultSelectedKey: "speech", zonos: { status: "ready" }, hasVoiceProfiles: false },
-  play: async ({ canvas }) => {
+  play: async ({ canvas, args }) => {
     await expect(canvas.getByRole("link", { name: "声を生成" })).toHaveAttribute("href", "/sound-clone");
-    await expect(canvas.getAllByRole("radio")).toHaveLength(releaseFeatures.cloudSpeech ? 2 : 1);
+    await expect(canvas.getAllByRole("radio")).toHaveLength(getReleaseFeatures(args.releaseChannel ?? "beta").cloudSpeech ? 2 : 1);
   },
 };
 

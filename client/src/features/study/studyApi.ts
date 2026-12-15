@@ -26,7 +26,7 @@ const pageSchema = z.object({
 
 const practiceMessageSchema = z.object({
   id: messageId,
-  speaker: z.literal("self"),
+  speaker: z.enum(["self", "other"]),
   sourceLanguage: languageCode,
   sourceText: z.string(),
   targetLanguage: languageCode,
@@ -38,6 +38,9 @@ export async function listStudyMessages(input: {
   query: string;
   targetLanguage: SpeechLanguageCode | null;
   cursor: StudyCursor | null;
+  createdFrom?: number;
+  createdBefore?: number;
+  favoritesOnly?: boolean;
 }) {
   const response = await invoke<unknown>("list_study_messages", { input });
   return pageSchema.parse(response);

@@ -50,7 +50,7 @@ export default function WhisperModelList({
   const labels = sttMessages[locale];
   const formatNumber = new Intl.NumberFormat(locale, { maximumFractionDigits: 2 });
   return (
-    <section aria-label={labels.models} className="max-w-2xl space-y-4 p-4 text-button-text">
+    <section aria-label={labels.models} aria-busy={isLoading} className="max-w-2xl space-y-4 p-4 text-button-text">
       <h2 className="text-xl font-black tracking-tight">{labels.models}</h2>
 
       {error && (
@@ -58,8 +58,7 @@ export default function WhisperModelList({
           {error}
         </p>
       )}
-      {isLoading && <p role="status" className="text-sm text-slate-600">{labels.loading}</p>}
-      {!isLoading && models.length === 0 && (
+      {!isLoading && error && models.length === 0 && (
         <AppButton variant="secondary" onPress={onReload}>{labels.reload}</AppButton>
       )}
 
