@@ -8,16 +8,19 @@ type LanguageOption = Omit<SpeechLanguage, "name"> & { name: string };
 type LanguageSelectProps = {
   value: SpeechLanguageCode;
   onChange: (language: SpeechLanguageCode) => void;
+  ariaLabel?: string;
+  isDisabled?: boolean;
 };
 
-function LanguageSelect({ value, onChange }: LanguageSelectProps) {
+function LanguageSelect({ value, onChange, ariaLabel, isDisabled }: LanguageSelectProps) {
 
   const locale = useUiLocaleStore((state) => state.locale);
   const labels = useUiMessages();
   const languages = speechLanguages.map((item) => ({ ...item, name: speechLanguageName(item.code, locale) }));
   return (
     <Select<LanguageOption, "single">
-      aria-label={labels.language}
+      aria-label={ariaLabel ?? labels.language}
+      isDisabled={isDisabled}
       placeholder={labels.selectLanguage}
       selectedKey={value}
       onSelectionChange={(key) => {

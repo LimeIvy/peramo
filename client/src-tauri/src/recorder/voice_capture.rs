@@ -1,6 +1,6 @@
 use super::{
-    RecorderState, Recording, RecordingPurpose, convert_to_mono, preview_transcript,
-    resample_to_16khz, start_capture, stop_capture, transcribe,
+    RecorderState, Recording, RecordingPurpose, convert_to_mono, normalize_language_code,
+    preview_transcript, resample_to_16khz, start_capture, stop_capture, transcribe,
 };
 use crate::model_manager;
 use serde::Serialize;
@@ -12,7 +12,12 @@ const SPEECH_RMS: f32 = 0.012;
 
 pub(super) struct VoiceCapture {
     id: String,
-    model_path: Option<PathBuf>,
+    transcription: Option<VoiceTranscription>,
+}
+
+struct VoiceTranscription {
+    model_path: PathBuf,
+    language: String,
 }
 
 #[derive(Serialize)]
@@ -49,11 +54,15 @@ pub(crate) fn start_voice_capture(
     capture_id: String,
     device_id: String,
     model_id: Option<String>,
+    language: Option<String>,
 ) -> Result<(), String> {
-    let model_path = model_id
-        .map(|id| {
+    let transcription = model_id
+        .map(|id| -> Result<VoiceTranscription, String> {
             let dir = model_manager::model_dir(&app, "whisper")?;
-            model_manager::installed_whisper_model_path(&dir, &id)
+            Ok(VoiceTranscription {
+                model_path: model_manager::installed_whisper_model_path(&dir, &id)?,
+                language: normalize_language_code(language.as_deref().unwrap_or("ja"))?,
+            })
         })
         .transpose()?;
     start_capture(
@@ -61,7 +70,7 @@ pub(crate) fn start_voice_capture(
         Some(device_id),
         RecordingPurpose::Voice(VoiceCapture {
             id: capture_id,
-            model_path,
+            transcription,
         }),
     )
 }
@@ -77,7 +86,7 @@ pub(crate) fn start_practice_capture(
         device_id,
         RecordingPurpose::Voice(VoiceCapture {
             id: capture_id,
-            model_path: None,
+            transcription: None,
         }),
     )
 }
@@ -91,7 +100,7 @@ pub(crate) async fn finish_practice_capture(
         let mut slot = state.recording.lock().map_err(|error| error.to_string())?;
         let is_practice = slot.as_ref().is_some_and(|item| {
             matches!(&item.purpose, RecordingPurpose::Voice(voice)
-                if voice.id == capture_id && voice.model_path.is_none())
+                if voice.id == capture_id && voice.transcription.is_none())
         });
         if !is_practice {
             return Err("発音練習の録音がありません。".into());
@@ -211,7 +220,7 @@ pub(crate) async fn preview_voice_capture(
     capture_id: String,
     after_frame_count: usize,
 ) -> Result<Option<VoiceTranscriptPreview>, String> {
-    let (snapshot, sample_rate, channels, model_path, frame_count) = {
+    let (snapshot, sample_rate, channels, model_path, language, frame_count) = {
         let slot = state.recording.lock().map_err(|error| error.to_string())?;
         let Some(recording) = slot
             .as_ref()
@@ -220,7 +229,7 @@ pub(crate) async fn preview_voice_capture(
             return Ok(None);
         };
         let RecordingPurpose::Voice(VoiceCapture {
-            model_path: Some(model_path),
+            transcription: Some(transcription),
             ..
         }) = &recording.purpose
         else {
@@ -245,7 +254,8 @@ pub(crate) async fn preview_voice_capture(
             samples.data.clone(),
             recording.sample_rate,
             recording.channels,
-            model_path.clone(),
+            transcription.model_path.clone(),
+            transcription.language.clone(),
             frame_count,
         )
     };
@@ -253,7 +263,7 @@ pub(crate) async fn preview_voice_capture(
     tauri::async_runtime::spawn_blocking(move || {
         let mono = convert_to_mono(&snapshot, channels)?;
         let audio = resample_to_16khz(&mono, sample_rate);
-        let transcript = preview_transcript(&audio, &model_path)?;
+        let transcript = preview_transcript(&audio, &language, &model_path)?;
         Ok(transcript.map(|transcript| VoiceTranscriptPreview {
             frame_count,
             transcript: Some(transcript),
@@ -301,7 +311,7 @@ pub(crate) async fn finish_voice_capture(
         purpose,
     } = recording;
     let RecordingPurpose::Voice(VoiceCapture {
-        model_path: Some(model_path),
+        transcription: Some(transcription),
         ..
     }) = purpose
     else {
@@ -317,7 +327,11 @@ pub(crate) async fn finish_voice_capture(
     tauri::async_runtime::spawn_blocking(move || {
         let samples = convert_to_mono(&samples, channels)?;
         let whisper_audio = resample_to_16khz(&samples, sample_rate);
-        let transcript = transcribe(&whisper_audio, "ja", &model_path)?;
+        let transcript = transcribe(
+            &whisper_audio,
+            &transcription.language,
+            &transcription.model_path,
+        )?;
         Ok(Some(VoiceReadResult {
             transcript,
             samples,

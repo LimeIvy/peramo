@@ -4,6 +4,8 @@ import { voiceLabels } from "./voiceLabels";
 import { invoke } from "@tauri-apps/api/core";
 import { useEffect, useRef, useState } from "react";
 import MicSelect, { type AudioInputDevice } from "@/common/components/MicSelect";
+import LanguageSelect from "@/common/components/LanguageSelect";
+import { useLanguageStore } from "@/features/translation/languageStore";
 import AppButton from "@/common/components/ui/button";
 import { useMicStore } from "@/features/stt/micStore";
 import type { WhisperModel } from "@/features/stt/WhisperModelList";
@@ -24,6 +26,7 @@ export default function VoiceRegistrationPreparation({
   const provider = useTtsStore((state) => state.provider);
   const modelId = useWhisperModelSelection((state) => state.selectedModelId);
   const [devices, setDevices] = useState<AudioInputDevice[]>([]);
+  const [language, setLanguage] = useState(() => useLanguageStore.getState().sourceLanguage);
   const [models, setModels] = useState<WhisperModel[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [reload, setReload] = useState(0);
@@ -104,7 +107,7 @@ export default function VoiceRegistrationPreparation({
     setIsChecking(true);
     setError(null);
     try {
-      onStart(await prepareVoiceRegistration());
+      onStart(await prepareVoiceRegistration(language));
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : { detail: String(cause) });
     } finally {
@@ -126,6 +129,10 @@ export default function VoiceRegistrationPreparation({
           <dd className="font-semibold">{isLoading ? text.checkingModel : model?.name ?? text.chooseModel}</dd>
         </div>
       </dl>
+      <div className="space-y-1.5">
+        <p className="text-sm font-semibold">{text.scriptLanguage}</p>
+        <LanguageSelect value={language} onChange={setLanguage} ariaLabel={text.scriptLanguage} isDisabled={isChecking} />
+      </div>
       <div className="flex flex-wrap items-center gap-3">
         <MicSelect
           devices={devices}

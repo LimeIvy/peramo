@@ -1,5 +1,7 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { useState, type ComponentProps } from "react";
+import { speechLanguages } from "@/common/data/speechLanguages";
+import { recordingScripts } from "@/features/voice-registration/challenges";
 import VoiceRecordingPanel, { type RecordingPhase } from "@/features/voice-registration/VoiceRecordingPanel";
 
 const script = "この前さ、久しぶりに友達と朝ごはんを食べに行ったんだ。早起きするのめんどくさいなって思ってたんだけど、お店の前を通ったら焼きたてのパンの匂いがしてさ。結局、帰りにも同じパンを買っちゃった。次の休みも行こうかな。";
@@ -14,7 +16,7 @@ function RecordingExample(props: ComponentProps<typeof VoiceRecordingPanel>) {
       {...props}
       phase={phase}
       elapsedSeconds={recording ? 7 : review ? 22 : 0}
-      transcript={recording ? "この前さ、久しぶりに友達と朝ごはんを食べに行ったんだ。" : review ? script : ""}
+      transcript={recording ? props.script.split(/(?<=[.!?。！？])\s*/u)[0] : review ? props.script : ""}
       canContinue={review}
       onStart={() => setPhase("recording")}
       onStop={() => setPhase("review")}
@@ -26,8 +28,13 @@ function RecordingExample(props: ComponentProps<typeof VoiceRecordingPanel>) {
 const meta = {
   title: "Desktop/Voice Recording",
   component: VoiceRecordingPanel,
+  argTypes: {
+    script: { control: false },
+    scriptLanguage: { control: "select", options: speechLanguages.map(({ code }) => code) },
+  },
   args: {
     script,
+    scriptLanguage: "ja-JP",
     microphoneName: "既定のマイク",
     whisperModelName: "Whisper small",
     phase: "idle",
@@ -52,9 +59,17 @@ const meta = {
 export default meta;
 type Story = StoryObj<typeof meta>;
 
-export const Flow: Story = { render: (args) => <RecordingExample {...args} /> };
+export const Flow: Story = {
+  render: (args) => <RecordingExample {...args} script={recordingScripts[args.scriptLanguage][0]} />,
+};
+
+export const LocalizedScript: Story = {
+  ...Flow,
+  args: { scriptLanguage: "en-US" },
+};
 
 export const TryAgain: Story = {
+  argTypes: { scriptLanguage: { control: false } },
   args: {
     phase: "review",
     elapsedSeconds: 5,
