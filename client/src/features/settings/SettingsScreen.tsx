@@ -1,4 +1,5 @@
 import type { ReactNode } from "react";
+import { releaseFeatures } from "@/app/releaseFeatures";
 import RadioGroup from "@/common/components/ui/radio-group";
 import { defineMessages, type UiLocale } from "@/common/stores/uiLocaleStore";
 import type { TtsProvider } from "@/features/tts/ttsStore";
@@ -113,7 +114,7 @@ export default function SettingsScreen({
                     value={provider}
                     onChange={onProviderChange}
                     options={[
-                      { value: "cosyvoice", title: text.cloudTitle, content: text.cloudContent },
+                      ...(releaseFeatures.cloudSpeech ? [{ value: "cosyvoice" as const, title: text.cloudTitle, content: text.cloudContent }] : []),
                       { value: "zonos3", title: text.localTitle, content: text.localContent },
                     ]}
                   />

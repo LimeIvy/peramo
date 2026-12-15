@@ -133,7 +133,8 @@ function mockConversation() {
   const originalDeviceId = useMicStore.getState().micDeviceId;
   const previousMonitor = localStorage.getItem("ttsMonitorEnabled");
   localStorage.setItem("ttsMonitorEnabled", "false");
-  useTtsStore.getState().setProvider("cosyvoice");
+  // Exercise the cloud playback queue independently of release availability.
+  useTtsStore.setState({ provider: "cosyvoice" });
   useMicStore.getState().setMicDeviceId("story-headset");
   globalThis.Audio = StoryAudio as unknown as typeof Audio;
   globalThis.fetch = (input, init) => {

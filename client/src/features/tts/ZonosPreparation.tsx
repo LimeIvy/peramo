@@ -3,6 +3,8 @@ import { Label, ProgressBar } from "@heroui/react";
 import AppButton from "@/common/components/ui/button";
 import type { UiLocale } from "@/common/stores/uiLocaleStore";
 import type { ZonosRuntimeStatus } from "./zonosRuntime";
+import { Link } from "react-router-dom";
+import { useUiMessages } from "@/common/data/uiMessages";
 
 const downloadLabels: Record<string, keyof typeof ttsLabels.ja> = {
   "zonos3-runtime": "runtime",
@@ -11,12 +13,14 @@ const downloadLabels: Record<string, keyof typeof ttsLabels.ja> = {
   "zonos3-spk-encoder.gguf": "encoder",
 };
 
-export default function ZonosPreparation({ state, locale, onRetry }: {
+export default function ZonosPreparation({ state, locale, hasVoiceProfiles, onRetry }: {
   state: ZonosRuntimeStatus;
   locale: UiLocale;
+  hasVoiceProfiles?: boolean;
   onRetry: () => void;
 }) {
-  if (state.status === "idle") return null;
+  const labels = useUiMessages();
+  if (state.status === "idle" || (state.status === "ready" && hasVoiceProfiles !== false)) return null;
   const text = ttsLabels[locale];
   const progress = state.status === "installing" ? state.progress : undefined;
   const downloadLabel = progress && downloadLabels[progress.modelId];
@@ -45,6 +49,13 @@ export default function ZonosPreparation({ state, locale, onRetry }: {
             <ProgressBar.Fill className="rounded-full bg-primary" />
           </ProgressBar.Track>
         </ProgressBar>
+      ) : state.status === "ready" ? (
+        <>
+          <p role="status" className="font-medium text-slate-600">{text.ready}</p>
+          <Link to="/sound-clone" className="inline-flex rounded-lg border border-button-border px-3 py-2 font-semibold text-button-text hover:bg-button-muted focus-visible:outline-2 focus-visible:outline-offset-2">
+            {labels.voices}
+          </Link>
+        </>
       ) : (
         <p role="status" className="font-medium text-slate-600">{text[state.status]}</p>
       )}

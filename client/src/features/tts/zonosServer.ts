@@ -19,6 +19,8 @@ let registration: {
   speakers: Map<string, Promise<ZonosSpeaker>>;
 } | undefined;
 
+export class MissingVoiceProfileError extends Error {}
+
 export async function getReadyZonos() {
   const result = await getZonosStatus();
   if (result.status === "failed") throw new Error(`${ttsText().setupError} ${result.message}`);
@@ -40,7 +42,7 @@ export async function getZonosSpeaker(
     : undefined;
   const embedding = saved ? bytesToBase64(Uint8Array.from(saved.embeddingNpy)) : devEmbedding;
   if (!embedding) {
-    throw new Error(ttsText().needProfile);
+    throw new MissingVoiceProfileError(ttsText().needProfile);
   }
 
   const result = await getReadyZonos();

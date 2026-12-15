@@ -12,6 +12,8 @@ import { useMicrophoneSelection } from "../stt/useMicrophoneSelection";
 import WhisperModelSettings from "../stt/WhisperModelSettings";
 import AppInformationSettings from "./AppInformationSettings";
 import AppUpdateSettings from "./AppUpdateSettings";
+import AlwaysOnTopSettings from "./AlwaysOnTopSettings";
+import { listVoiceProfiles } from "@/features/voice-registration/voiceProfiles";
 import { audioLabels } from "./audioLabels";
 import AudioThresholdTest from "./AudioThresholdTest";
 import { checkAppUpdate, installAppUpdate, isUpdateBlocked, subscribeToUpdateBlocker, useAppUpdater } from "./appUpdater";
@@ -42,6 +44,7 @@ export default function Settings() {
   const zonos = useZonosRuntime();
   const update = useAppUpdater((state) => state.update);
   const [version, setVersion] = useState<string | null>(null);
+  const [hasVoiceProfiles, setHasVoiceProfiles] = useState<boolean>();
   const updateBlocked = useSyncExternalStore(subscribeToUpdateBlocker, isUpdateBlocked);
 
   useEffect(() => {
@@ -51,6 +54,9 @@ export default function Settings() {
     void getVersion().then((currentVersion) => {
       if (active) setVersion(currentVersion);
     }).catch((error) => console.error("Could not read the installed app version", error));
+    void listVoiceProfiles().then(({ profiles }) => {
+      if (active) setHasVoiceProfiles(profiles.length > 0);
+    }).catch(() => console.warn("Could not load voice profiles"));
     return () => { active = false; };
   }, []);
 
@@ -64,6 +70,7 @@ export default function Settings() {
       onProviderChange={setProvider}
       generalExtras={(
         <>
+          {isTauri() && <AlwaysOnTopSettings locale={locale} />}
           <AppUpdateSettings locale={locale} update={update} blocked={updateBlocked}
             onCheck={() => void checkAppUpdate()} onInstall={() => void installAppUpdate()} />
           <AppInformationSettings locale={locale} version={version} />
@@ -72,7 +79,7 @@ export default function Settings() {
       microphone={<DeviceSettings locale={locale} />}
       transcription={<div lang="ja"><WhisperModelSettings /></div>}
       speechExtras={(
-        <ZonosPreparation state={zonos} locale={locale} onRetry={() => void applyZonosProvider(provider)} />
+        <ZonosPreparation state={zonos} locale={locale} hasVoiceProfiles={hasVoiceProfiles} onRetry={() => void applyZonosProvider(provider)} />
       )}
     />
   );

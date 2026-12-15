@@ -11,6 +11,7 @@ import Setup from "@/features/setup/Setup";
 import { needsInitialSetup, useInitialSetup } from "@/features/setup/initialSetup";
 import { initializeLocalRuntime } from "./localStartup";
 import { checkAppUpdate } from "@/features/settings/appUpdater";
+import { readAlwaysOnTop, setAlwaysOnTop } from "@/features/settings/windowPreferences";
 
 export default function App() {
   const locale = useUiLocaleStore((state) => state.locale);
@@ -19,6 +20,12 @@ export default function App() {
   }, [locale]);
   const setupCompleted = useInitialSetup((state) => state.completed);
   const showSetup = needsInitialSetup(setupCompleted);
+
+  useEffect(() => {
+    if (readAlwaysOnTop()) {
+      void setAlwaysOnTop(true).catch(() => console.warn("Could not restore always-on-top"));
+    }
+  }, []);
 
   useEffect(() => {
     if (!showSetup) {

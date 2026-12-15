@@ -2,6 +2,7 @@
 mod model_manager;
 mod recorder;
 mod study;
+mod system_voice;
 #[cfg(all(windows, target_arch = "x86_64"))]
 mod translation_gpu;
 mod updater;
@@ -397,6 +398,7 @@ pub fn run() {
             study::save_message_words,
             study::list_frequent_words,
             study::delete_message,
+            system_voice::synthesize_system_voice,
             recorder::voice_capture::start_voice_capture,
             recorder::voice_capture::start_practice_capture,
             recorder::voice_capture::get_voice_capture_status,

@@ -3,7 +3,9 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import type { SpeechLanguageCode } from "@/common/data/speechLanguages";
 import { getSpeechCacheKey, requestSpeech, type SpeechRequest } from "./ttsApi";
 import { useTtsStore } from "./ttsStore";
-import { getZonosSpeaker } from "./zonosServer";
+import { getZonosSpeaker, MissingVoiceProfileError } from "./zonosServer";
+import { isTauri } from "@tauri-apps/api/core";
+import { playSystemVoice } from "./systemVoice";
 import { SpeechAudioCache } from "./speechAudioCache";
 import { playSpeechBlob, type SpeechPlaybackQueue } from "./speechPlayback";
 
@@ -51,8 +53,18 @@ export function useSpeech(
       let request: SpeechRequest;
       if (provider === "zonos3") {
         if (!language) throw new Error(ttsText().noTarget);
-        const speaker = await getZonosSpeaker(signal, { profileId });
-        request = { provider, text, language, speaker };
+        if (!isTauri() && profileId === undefined) {
+          await playSystemVoice(text, language, signal, onStart, cache);
+          return;
+        }
+        try {
+          const speaker = await getZonosSpeaker(signal, { profileId });
+          request = { provider, text, language, speaker };
+        } catch (cause) {
+          if (!(cause instanceof MissingVoiceProfileError) || profileId !== undefined) throw cause;
+          await playSystemVoice(text, language, signal, onStart, cache);
+          return;
+        }
       } else {
         request = { provider, text, language };
       }
