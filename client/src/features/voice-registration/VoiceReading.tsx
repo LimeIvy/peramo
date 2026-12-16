@@ -46,7 +46,7 @@ export default function VoiceReading({ setup, script, onComplete, onCancel }: Vo
     setTake(null);
     setError(null);
     try {
-      await startVoiceCapture(id, microphone.id, whisperModel.id);
+      await startVoiceCapture(id, microphone.id, whisperModel.id, setup.language);
       if (activeCapture.current !== id) {
         await cancelVoiceCapture(id);
         return;
@@ -142,6 +142,7 @@ export default function VoiceReading({ setup, script, onComplete, onCancel }: Vo
   return (
     <VoiceRecordingPanel
       script={script}
+      scriptLanguage={setup.language}
       microphoneName={microphone.name}
       whisperModelName={whisperModel.name}
       phase={phase}

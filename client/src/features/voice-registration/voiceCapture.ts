@@ -1,4 +1,5 @@
 import { invoke } from "@tauri-apps/api/core";
+import type { SpeechLanguageCode } from "@/common/data/speechLanguages";
 
 export type VoiceTake = {
   samples: Float32Array;
@@ -22,8 +23,8 @@ type VoiceTranscriptPreview = {
   transcript: string | null;
 };
 
-export const startVoiceCapture = (captureId: string, deviceId: string, modelId?: string) =>
-  invoke<void>("start_voice_capture", { captureId, deviceId, modelId });
+export const startVoiceCapture = (captureId: string, deviceId: string, modelId?: string, language?: SpeechLanguageCode) =>
+  invoke<void>("start_voice_capture", { captureId, deviceId, modelId, language });
 
 export const getVoiceCaptureStatus = (captureId: string) =>
   invoke<VoiceCaptureStatus>("get_voice_capture_status", { captureId });

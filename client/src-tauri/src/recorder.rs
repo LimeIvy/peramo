@@ -510,7 +510,7 @@ fn transcribe(audio: &[f32], locale: &str, model_path: &Path) -> Result<String, 
     transcribe_with_model(audio, locale, model_path, &mut cache, 0)
 }
 
-fn preview_transcript(audio: &[f32], model_path: &Path) -> Result<Option<String>, String> {
+fn preview_transcript(audio: &[f32], language: &str, model_path: &Path) -> Result<Option<String>, String> {
     let mut cache = match WHISPER_MODEL.try_lock() {
         Ok(cache) => cache,
         Err(TryLockError::WouldBlock) => return Ok(None),
@@ -518,7 +518,7 @@ fn preview_transcript(audio: &[f32], model_path: &Path) -> Result<Option<String>
     };
     // Whisper uses 20 ms per audio context step. Keep two seconds of padding for drafts.
     let audio_context = (audio.len().div_ceil(320) + 100).min(1500) as i32;
-    transcribe_with_model(audio, "ja", model_path, &mut cache, audio_context).map(Some)
+    transcribe_with_model(audio, language, model_path, &mut cache, audio_context).map(Some)
 }
 
 fn transcribe_with_model(

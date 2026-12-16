@@ -4,11 +4,13 @@ import { voiceLabels } from "./voiceLabels";
 import { Spinner } from "@heroui/react";
 import { Mic, RotateCcw, Square } from "lucide-react";
 import AppButton from "@/common/components/ui/button";
+import type { SpeechLanguageCode } from "@/common/data/speechLanguages";
 
 export type RecordingPhase = "idle" | "starting" | "recording" | "checking" | "review";
 
 type VoiceRecordingPanelProps = {
   script: string;
+  scriptLanguage: SpeechLanguageCode;
   microphoneName: string;
   whisperModelName: string;
   phase: RecordingPhase;
@@ -23,7 +25,7 @@ type VoiceRecordingPanelProps = {
 };
 
 export default function VoiceRecordingPanel({
-  script, microphoneName, whisperModelName, phase, elapsedSeconds, transcript, canContinue, error,
+  script, scriptLanguage, microphoneName, whisperModelName, phase, elapsedSeconds, transcript, canContinue, error,
   onStart, onStop, onContinue, onCancel,
 }: VoiceRecordingPanelProps) {
   const locale = useUiLocaleStore((state) => state.locale);
@@ -57,11 +59,11 @@ export default function VoiceRecordingPanel({
         onCopy={(event) => event.preventDefault()}
         onContextMenu={(event) => event.preventDefault()}
       >
-        <span lang="ja">{script}</span>
+        <span lang={scriptLanguage}>{script}</span>
       </p>
       <section aria-label={text.transcript} className="space-y-2">
         <h3 className="text-sm font-bold">{text.transcript}</h3>
-        <p aria-live="polite" className="min-h-20 wrap-anywhere rounded-button border border-button-border bg-button-surface p-3 text-sm leading-relaxed text-slate-700">
+        <p lang={transcript ? scriptLanguage : undefined} aria-live="polite" className="min-h-20 wrap-anywhere rounded-button border border-button-border bg-button-surface p-3 text-sm leading-relaxed text-slate-700">
           {transcript || (recording ? text.liveHint : text.transcriptHint)}
         </p>
       </section>

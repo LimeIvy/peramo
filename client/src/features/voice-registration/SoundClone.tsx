@@ -83,7 +83,7 @@ export default function SoundClone() {
           />
         ) : (
           <VoiceRegistrationPreparation onStart={(setup) => {
-            setScript(pickRecordingScript());
+            setScript(pickRecordingScript(setup.language));
             setPreparation(setup);
           }} />
         )}

@@ -1,6 +1,7 @@
 import { voiceText } from "./voiceLabels";
 import { invoke } from "@tauri-apps/api/core";
 import type { AudioInputDevice } from "@/common/components/MicSelect";
+import type { SpeechLanguageCode } from "@/common/data/speechLanguages";
 import { useMicStore } from "@/features/stt/micStore";
 import type { WhisperModel } from "@/features/stt/WhisperModelList";
 import { useWhisperModelSelection } from "@/features/stt/whisperModelStore";
@@ -12,7 +13,7 @@ export function selectRegistrationMicrophone(devices: AudioInputDevice[], device
     devices[0];
 }
 
-export async function prepareVoiceRegistration() {
+export async function prepareVoiceRegistration(language: SpeechLanguageCode) {
   const { micDeviceId, recordingStatus } = useMicStore.getState();
   const { selectedModelId } = useWhisperModelSelection.getState();
 
@@ -42,5 +43,5 @@ export async function prepareVoiceRegistration() {
     throw new Error(voiceText().noWhisper);
   }
 
-  return { zonos, microphone, whisperModel };
+  return { zonos, microphone, whisperModel, language };
 }
