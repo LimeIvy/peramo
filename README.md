@@ -1,13 +1,15 @@
 # Peramo
 
-Peramoは、マイクで話した内容を文字起こしし、指定した言語に翻訳するWindows向けデスクトップアプリです。翻訳結果を読み上げることもできます。無料での配布を予定しています。
+Peramoは、マイクで話した内容を文字起こしし、指定した言語に翻訳するWindows向けデスクトップアプリです。翻訳結果を読み上げることもできます。Windows版は無料でダウンロードできます。
 
 [Windows版の配布ページ](https://github.com/LimeIvy/peramo/releases) · [第三者ライセンス](THIRD_PARTY_NOTICES.md) · [不具合・機能提案](https://github.com/LimeIvy/peramo/issues)
 
 ## Windowsで使う
 
-1. 最初のセットアップで、案内に沿ってモデルをダウンロードします。初回ダウンロードにはネット接続と空き容量が必要です。
-2. **設定 → デバイス**で使うマイクを選び、**会話**で話す言語と翻訳先の言語を選びます。
+1. [GitHub Releases](https://github.com/LimeIvy/peramo/releases) で、Windows 版のリリースを開きます。
+2. **Assets** から `Peramo-<バージョン>-Windows-x64.zip` をダウンロードして展開し、中にある `Peramo_*_x64-setup.exe` を実行します。
+3. Peramo を起動し、案内に沿ってモデルをダウンロードします。初回ダウンロードにはネット接続と空き容量が必要です。
+4. **設定 → デバイス**で使うマイクを選び、**会話**で話す言語と翻訳先の言語を選びます。
 
 文字起こしにはWhisper、翻訳にはPLaMo 3 Translateを使います。この2つの処理はPC上で実行されます。読み上げ方式は**設定 → 読み上げ**で選べます。
 
