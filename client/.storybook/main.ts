@@ -12,6 +12,18 @@ const config: StorybookConfig = {
     "@storybook/addon-docs",
     "@storybook/addon-mcp"
   ],
-  "framework": "@storybook/react-vite"
+  "framework": "@storybook/react-vite",
+  viteFinal(config) {
+    config.server ??= {};
+    if (config.server.watch !== null) {
+      config.server.watch ??= {};
+      const ignored = config.server.watch.ignored;
+      config.server.watch.ignored = [
+        ...(Array.isArray(ignored) ? ignored : ignored ? [ignored] : []),
+        /(?:^|[\\/])src-tauri(?:[\\/]|$)/,
+      ];
+    }
+    return config;
+  },
 };
 export default config;
