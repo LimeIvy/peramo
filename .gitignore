@@ -1,0 +1,9 @@
+# Local Peramo video exports, thumbnails and subtitles
+/Peramo-*.mp4
+/Peramo-*-cover.png
+/Peramo-YouTube-Subtitles/
+/Peramo-YouTube-Subtitles.zip
+
+# Local website design notes
+/docs/design/progress.md
+/docs/design/screens/website/
